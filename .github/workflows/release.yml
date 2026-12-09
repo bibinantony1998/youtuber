@@ -9,29 +9,37 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: "release-dmg"
+  cancel-in-progress: true
+
 jobs:
-  test-and-release:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install libcairo2 & Python test deps
+        run: |
+          sudo apt-get update && sudo apt-get install -y libcairo2
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run unit tests
+        run: pytest -v
+
+  build-and-release:
+    needs: test
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install system deps (cairo, ffmpeg, librsvg)
-        run: brew install cairo ffmpeg librsvg
-
-      - name: Install Python deps & run unit tests
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pytest -v
-
       - name: Compute release version
         id: ver
         run: |
-          BASE_VER=$(python -c "import yaml; c=yaml.safe_load(open('config.yaml')); print('.'.join(str(c.get('app',{}).get('version','1.1.0')).split('.')[:2]))")
+          BASE_VER=$(sed -n 's/.*version: *"\([^"]*\)".*/\1/p' config.yaml | head -n 1 | awk -F. '{print $1"."$2}')
+          BASE_VER="${BASE_VER:-1.1}"
           CLEAN_VER="${BASE_VER}.${{ github.run_number }}"
           TAG="v${CLEAN_VER}"
           echo "clean=$CLEAN_VER" >> "$GITHUB_OUTPUT"

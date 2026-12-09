@@ -6,16 +6,15 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install system deps
-        run: brew install cairo ffmpeg
-      - name: Install Python deps
+      - name: Install libcairo2 & Python test deps
         run: |
+          sudo apt-get update && sudo apt-get install -y libcairo2
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Run unit tests

@@ -37,7 +37,9 @@ cat > "$DIST_DIR/icon.svg" <<'SVG'
 </svg>
 SVG
 
-if [[ -x "$ROOT_DIR/.venv/bin/python" ]] && "$ROOT_DIR/.venv/bin/python" -c "import cairosvg" 2>/dev/null; then
+if [[ -f "$ROOT_DIR/desktop_app/icon_1024.png" ]]; then
+  cp "$ROOT_DIR/desktop_app/icon_1024.png" "$DIST_DIR/icon_1024.png"
+elif [[ -x "$ROOT_DIR/.venv/bin/python" ]] && "$ROOT_DIR/.venv/bin/python" -c "import cairosvg" 2>/dev/null; then
   "$ROOT_DIR/.venv/bin/python" -c "
 import cairosvg
 cairosvg.svg2png(url='$DIST_DIR/icon.svg', write_to='$DIST_DIR/icon_1024.png', output_width=1024, output_height=1024)
