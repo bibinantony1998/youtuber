@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="65%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#bgGrad)"/>
+  
+        <rect x="140" y="360" width="800" height="460" rx="20" fill="#0F172A" stroke="#475569" stroke-width="10"/>
+        <polyline points="210,720 380,620 530,660 720,490 870,430" fill="none" stroke="#38BDF8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+        <ellipse cx="540" cy="1260" rx="440" ry="110" fill="#475569" stroke="#1E293B" stroke-width="8"/>
+        
+  <!-- Ground / Floor Band -->
+  <rect x="0" y="1240" width="1080" height="680" fill="#334155"/>
+  <line x1="0" y1="1240" x2="1080" y2="1240" stroke="#1E293B" stroke-width="8" opacity="0.25"/>
+</svg>

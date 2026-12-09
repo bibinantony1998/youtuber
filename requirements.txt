@@ -1,0 +1,15 @@
+pyyaml>=6.0.1
+python-dotenv>=1.0.1
+requests>=2.32.0
+beautifulsoup4>=4.12.3
+pillow>=10.4.0
+cairosvg>=2.7.1
+numpy>=1.26.4
+soundfile>=0.12.1
+google-genai>=1.0.0
+google-api-python-client>=2.140.0
+google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
+faster-whisper>=1.1.0
+kokoro-onnx>=0.4.0
+pytest>=8.3.0

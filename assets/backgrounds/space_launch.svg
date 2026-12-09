@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="65%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#bgGrad)"/>
+  
+        <circle cx="190" cy="300" r="6" fill="#FFFFFF"/><circle cx="820" cy="240" r="8" fill="#FFFFFF"/>
+        <circle cx="640" cy="400" r="5" fill="#FFFFFF"/><circle cx="380" cy="460" r="7" fill="#FFFFFF"/>
+        <rect x="220" y="420" width="100" height="820" fill="#475569" stroke="#1E293B" stroke-width="8"/>
+        <polygon points="540,340 470,540 610,540" fill="#F8FAFC" stroke="#1E293B" stroke-width="8"/>
+        <rect x="470" y="540" width="140" height="440" fill="#E2E8F0" stroke="#1E293B" stroke-width="8"/>
+        <polygon points="470,980 610,980 650,1140 430,1140" fill="#F97316"/>
+        
+  <!-- Ground / Floor Band -->
+  <rect x="0" y="1240" width="1080" height="680" fill="#334155"/>
+  <line x1="0" y1="1240" x2="1080" y2="1240" stroke="#1E293B" stroke-width="8" opacity="0.25"/>
+</svg>

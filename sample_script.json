@@ -1,0 +1,86 @@
+{
+  "title": "How One Metal Box Changed Global Trade #Shorts",
+  "topic": "Invention of the modern shipping container",
+  "scenes": [
+    {
+      "id": 1,
+      "duration_sec": 5.5,
+      "date_label": "1956",
+      "background_id": "harbor_trade",
+      "characters": [{"id": "elena", "expression": "surprised", "position": "center"}],
+      "prop": "clock",
+      "on_screen_text": "Loading one ship\nused to take days",
+      "narration": "Before nineteen fifty-six, loading a single cargo ship took up to a week of hard manual labor."
+    },
+    {
+      "id": 2,
+      "duration_sec": 6.0,
+      "date_label": "THE BOTTLENECK",
+      "background_id": "factory_floor",
+      "characters": [{"id": "leo", "expression": "worried", "position": "left"}, {"id": "vikram", "expression": "thinking", "position": "right"}],
+      "prop": "coin_stack",
+      "on_screen_text": "Every crate was a\ndifferent size",
+      "narration": "Workers had to pack odd-sized barrels, sacks, and wooden crates one by one at every port."
+    },
+    {
+      "id": 3,
+      "duration_sec": 6.0,
+      "date_label": "THE IDEA",
+      "background_id": "office_modern",
+      "characters": [{"id": "maya", "expression": "happy", "position": "center"}],
+      "prop": "lightbulb",
+      "on_screen_text": "One standard box\nfor trucks and ships",
+      "narration": "Trucking entrepreneur Malcom McLean asked a simple question: why unpack the truck at all?"
+    },
+    {
+      "id": 4,
+      "duration_sec": 6.0,
+      "date_label": "APRIL 26, 1956",
+      "background_id": "harbor_trade",
+      "characters": [{"id": "arjun", "expression": "determined", "position": "center"}],
+      "prop": "rocket",
+      "on_screen_text": "58 containers sailed\nfrom New Jersey",
+      "narration": "On April twenty-sixth, nineteen fifty-six, fifty-eight steel containers sailed on a converted tanker."
+    },
+    {
+      "id": 5,
+      "duration_sec": 6.0,
+      "date_label": "90% CHEAPER",
+      "background_id": "stock_exchange",
+      "characters": [{"id": "zara", "expression": "happy", "position": "center"}],
+      "prop": "chart_down",
+      "on_screen_text": "Port loading costs\nplummeted fast",
+      "narration": "Loading costs dropped from nearly six dollars a ton to just pennies, turning days into hours."
+    },
+    {
+      "id": 6,
+      "duration_sec": 6.0,
+      "date_label": "GLOBAL STANDARD",
+      "background_id": "boardroom",
+      "characters": [{"id": "vikram", "expression": "determined", "position": "left"}, {"id": "maya", "expression": "happy", "position": "right"}],
+      "prop": "globe",
+      "on_screen_text": "Shared dimensions\nunlocked global trade",
+      "narration": "Once nations agreed on standard sizes, the same box could move seamlessly from ship to train to truck."
+    },
+    {
+      "id": 7,
+      "duration_sec": 6.0,
+      "date_label": "CHAIN REACTION",
+      "background_id": "city_skyline_day",
+      "characters": [{"id": "kenji", "expression": "neutral", "position": "center"}],
+      "prop": "chart_up",
+      "on_screen_text": "Supply chains\nwent worldwide",
+      "narration": "Suddenly, factories could sit across oceans while keeping store shelves stocked around the world."
+    },
+    {
+      "id": 8,
+      "duration_sec": 5.5,
+      "date_label": "TODAY",
+      "background_id": "abstract_timeline",
+      "characters": [{"id": "elena", "expression": "happy", "position": "center"}],
+      "prop": "trophy",
+      "on_screen_text": "One steel box\nshrank the planet",
+      "narration": "It was not a faster engine that built modern trade, just one standardized steel box."
+    }
+  ]
+}

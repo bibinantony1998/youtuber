@@ -1,0 +1,26 @@
+# Virtual environment & caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# Secrets & OAuth tokens (NEVER commit)
+.env
+client_secret*.json
+token.json
+credentials.json
+
+# Downloaded local models
+models/
+
+# Runtime outputs, logs, and temporary data
+output/
+research/
+logs/
+data/*.lock
+data/quota_state.json
+data/history.json
+data/run_counter.json
+data/daily_schedule_state.json
+tmp/

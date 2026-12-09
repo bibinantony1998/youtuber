@@ -1,0 +1,135 @@
+channel:
+  region_code: "IN"
+  language: "en"
+  # Safety rule: first 20 runs stay private regardless of publish_mode below
+  force_private_until_run: 20
+  publish_mode: "private" # private | unlisted | public
+  ai_disclosure_line: "Narration and visuals in this Short were generated with automated AI-assisted tools based on cited public sources."
+  altered_or_synthetic_content: true
+
+llm:
+  # Supported providers: gemini | openai_compatible | ollama
+  provider: "gemini"
+  model: "gemini-3.5-flash-lite"
+  fallback_models:
+    - "gemini-3.1-flash-lite"
+    - "gemini-3.5-flash"
+    - "gemini-3.8-flash"
+  ollama_base_url: "http://localhost:11434"
+  temperature: 0.25
+  max_retries: 3
+  min_interval_sec: 4.5 # Keeps well within free-tier RPM limits
+
+topic:
+  sources:
+    - "google_trends_rss"
+    - "wikipedia_top"
+    - "youtube_trending"
+  region_code: "IN"
+  queue_file: "topics.txt"
+  history_file: "data/history.json"
+  preferred_themes:
+    - "business"
+    - "history"
+    - "science"
+    - "technology"
+    - "founders"
+    - "inventions"
+    - "economics"
+  blocked_keywords:
+    - "murder"
+    - "killed"
+    - "death"
+    - "died"
+    - "suicide"
+    - "crash"
+    - "accident"
+    - "election"
+    - "parliament"
+    - "minister"
+    - "arrest"
+    - "crime"
+    - "rape"
+    - "assault"
+    - "terror"
+    - "war"
+    - "shooting"
+    - "cancer"
+    - "cure"
+    - "miracle drug"
+    - "porn"
+    - "nsfw"
+    - "onlyfans"
+    - "minor"
+    - "child abuse"
+
+research:
+  min_sources: 3
+  max_sources: 6
+  fetch_timeout_sec: 15
+  max_chars_per_source: 6000
+  output_dir: "research"
+
+script:
+  target_duration_min_sec: 45
+  target_duration_max_sec: 55
+  min_scenes: 8
+  max_scenes: 12
+  hook_max_sec: 2.0
+  max_on_screen_lines: 2
+  max_chars_per_line: 26
+
+voice:
+  engine: "kokoro_onnx"
+  model_dir: "models/kokoro"
+  model_file: "kokoro-v1.0.onnx"
+  voices_file: "voices-v1.0.bin"
+  voice: "am_michael" # Calm storytelling voice; e.g. af_heart, af_bella, am_adam, am_michael, bm_george
+  lang: "en-us"
+  speed: 1.08
+  sample_rate: 24000
+  scene_pause_sec: 0.16
+
+captions:
+  engine: "faster_whisper"
+  model_size: "base.en"
+  compute_type: "int8"
+  max_words_per_chunk: 4
+  font_size: 62
+  y_ratio: 0.77
+  highlight_color: "#FFD166"
+  text_color: "#FFFFFF"
+  box_color: [15, 23, 42, 195]
+
+video:
+  width: 1080
+  height: 1920
+  fps: 30
+  max_duration_sec: 59.0
+  codec: "libx264"
+  crf: 20
+  preset: "medium"
+  audio_bitrate: "192k"
+  voice_volume: 1.0
+  music_volume: 0.09
+
+quota:
+  daily_youtube_units_limit: 9000
+  daily_llm_requests_limit: 120
+  state_file: "data/quota_state.json"
+
+paths:
+  assets_dir: "assets"
+  research_dir: "research"
+  output_dir: "output"
+  logs_dir: "logs"
+  data_dir: "data"
+  models_dir: "models"
+  run_counter_file: "data/run_counter.json"
+  daily_state_file: "data/daily_schedule_state.json"
+  lock_file: "data/pipeline.lock"
+
+notifications:
+  enabled: true
+  method: "log" # log | telegram | email
+  log_file: "logs/notifications.log"

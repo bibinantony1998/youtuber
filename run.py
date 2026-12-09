@@ -1,0 +1,263 @@
+"""Stage 5 Module 10: End-to-end automated YouTube Shorts pipeline orchestrator."""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import shutil
+import socket
+import sys
+import time
+import traceback
+from contextlib import contextmanager
+from datetime import date
+from pathlib import Path
+from typing import Any, Callable
+
+from captions import generate_captions
+from core.config import generate_run_id, load_config, read_json, resolve_path, write_json
+from core.logging_utils import send_notification, setup_logger
+from core.quota import QuotaExceededError, QuotaTracker
+from meta import generate_metadata
+from render import render_video
+from research import gather_research
+from script import generate_script
+from topic import mark_queued_topic_done, select_topic
+from upload import upload_short
+from verify import VerificationError, verify_script
+from voice import generate_narration
+
+
+@contextmanager
+def pipeline_lock(lock_path: Path):
+    """Prevent two pipeline runs from overlapping via an OS advisory flock."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = lock_path.open("w", encoding="utf-8")
+    try:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        raise RuntimeError(f"Another pipeline run is already active (lock held: {lock_path}).")
+    try:
+        fh.write(f"pid={__import__('os').getpid()}\n")
+        fh.flush()
+        yield
+    finally:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        finally:
+            fh.close()
+
+
+def _retry_transient(fn: Callable[[], Any], label: str, logger, attempts: int = 2, delay_sec: float = 4.0) -> Any:
+    """Retry transient network/API errors without retrying validation or quota failures."""
+    last_exc: Exception | None = None
+    for i in range(1, attempts + 1):
+        try:
+            return fn()
+        except (VerificationError, QuotaExceededError, ValueError, FileNotFoundError):
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if i < attempts:
+                logger.warning("%s failed (attempt %d/%d): %s — retrying in %.1fs...", label, i, attempts, exc, delay_sec)
+                time.sleep(delay_sec)
+    assert last_exc is not None
+    raise last_exc
+
+
+def _wait_for_network(max_wait_sec: int = 45) -> bool:
+    """Wait briefly after laptop boot/wake for network connectivity."""
+    deadline = time.monotonic() + max_wait_sec
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("www.googleapis.com", 443), timeout=3):
+                return True
+        except OSError:
+            time.sleep(3)
+    return False
+
+
+def _already_ran_today(state_file: str | Path) -> bool:
+    state = read_json(state_file, default={}) or {}
+    return state.get("last_success_date") == date.today().isoformat()
+
+
+def _mark_ran_today(state_file: str | Path, run_id: str) -> None:
+    write_json(state_file, {"last_success_date": date.today().isoformat(), "run_id": run_id})
+
+
+def run_pipeline(
+    dry_run: bool = False,
+    override_topic: str | None = None,
+    daily_once: bool = False,
+    copy_to: str | None = None,
+) -> int:
+    """Execute stages 1-9 in order, logging everything and failing safely before upload."""
+    cfg = load_config()
+    daily_state_file = cfg["paths"].get("daily_state_file", "data/daily_schedule_state.json")
+
+    if daily_once and _already_ran_today(daily_state_file):
+        print(f"Daily run already completed for {date.today().isoformat()}; skipping.")
+        return 0
+
+    run_id = generate_run_id()
+    log_path = resolve_path(cfg["paths"]["logs_dir"]) / f"{run_id}.log"
+    logger = setup_logger(f"run.{run_id}", log_file=log_path)
+
+    out_dir = resolve_path(cfg["paths"]["output_dir"]) / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lock_file = resolve_path(cfg["paths"].get("lock_file", "data/pipeline.lock"))
+
+    logger.info("=== Pipeline run started: run_id=%s dry_run=%s daily_once=%s ===", run_id, dry_run, daily_once)
+    if daily_once:
+        if not _wait_for_network(45):
+            logger.warning("Network check timed out after boot wait; attempting pipeline anyway.")
+
+    quota = QuotaTracker(cfg)
+    logger.info("Quota status at start: %s", quota.status())
+
+    try:
+        with pipeline_lock(lock_file):
+            # 1. Topic
+            topic_info = _retry_transient(
+                lambda: select_topic(
+                    cfg,
+                    override_topic=override_topic,
+                    record_history=not dry_run,
+                    logger=logger,
+                ),
+                "topic",
+                logger,
+            )
+            topic = topic_info["topic"]
+            write_json(out_dir / "topic.json", topic_info)
+
+            # 2. Research (3+ sources)
+            anchor = topic_info.get("source_trend")
+            research_data = _retry_transient(
+                lambda: gather_research(topic, run_id, cfg, anchor_query=anchor, logger=logger),
+                "research",
+                logger,
+            )
+
+            # 3-4. Script + Verify (allow 1 targeted factual revision if verification flags an issue)
+            script_path = out_dir / "script.json"
+            feedback: str | None = None
+            prior_script: dict[str, Any] | None = None
+            for attempt in range(2):
+                script_data = _retry_transient(
+                    lambda fb=feedback, ps=prior_script: generate_script(
+                        research_data, script_path, cfg, feedback=fb, prior_script=ps, logger=logger
+                    ),
+                    "script",
+                    logger,
+                )
+                try:
+                    verify_script(
+                        script_data,
+                        research_data,
+                        cfg,
+                        out_report=str(out_dir / "verify_report.json"),
+                        logger=logger,
+                    )
+                    break
+                except VerificationError as verr:
+                    if attempt == 0:
+                        logger.warning("Verification failed on draft 1; attempting 1 targeted factual revision...")
+                        feedback = str(verr)
+                        prior_script = script_data
+                    else:
+                        raise
+
+            # 5. Voice (Kokoro local TTS)
+            voice_res = generate_narration(script_data, out_dir, cfg, logger=logger)
+
+            # 6. Captions (local faster-whisper word timestamps)
+            captions_path = out_dir / "captions.json"
+            captions_data = generate_captions(voice_res["audio_wav"], captions_path, cfg, logger=logger)
+
+            # 7. Render (1080x1920 MP4 < 60s)
+            video_path = out_dir / "video.mp4"
+            render_video(
+                script_data=script_data,
+                output_mp4=video_path,
+                cfg=cfg,
+                audio_wav=voice_res["audio_wav"],
+                scene_timings=voice_res["timings"],
+                captions_data=captions_data,
+                logger=logger,
+            )
+
+            # 8. Metadata
+            meta_data = generate_metadata(
+                script_data=script_data,
+                research_data=research_data,
+                out_path=str(out_dir / "meta.json"),
+                cfg=cfg,
+                logger=logger,
+            )
+
+            if copy_to:
+                dest_dir = Path(copy_to).expanduser().resolve()
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                dest_file = dest_dir / f"short_{run_id}.mp4"
+                shutil.copy2(video_path, dest_file)
+                logger.info("Copied rendered Short to %s", dest_file)
+
+            if topic_info.get("source") == "topic_queue":
+                mark_queued_topic_done(cfg, topic)
+                logger.info("Marked queued topic complete in topics.txt: %s", topic)
+
+            # 9. Upload (skipped in --dry-run)
+            if dry_run:
+                logger.info("Dry-run enabled: skipping YouTube upload. Output ready at %s", video_path)
+                send_notification(
+                    cfg,
+                    f"DRY-RUN SUCCESS [{run_id}] topic='{topic}' video={video_path}",
+                )
+                if daily_once:
+                    _mark_ran_today(daily_state_file, run_id)
+            else:
+                upload_res = _retry_transient(
+                    lambda: upload_short(
+                        video_path=video_path,
+                        meta_data=meta_data,
+                        cfg=cfg,
+                        out_result_path=out_dir / "upload_result.json",
+                        logger=logger,
+                    ),
+                    "upload",
+                    logger,
+                )
+                send_notification(
+                    cfg,
+                    f"UPLOAD SUCCESS [{run_id}] topic='{topic}' url={upload_res['url']} privacy={upload_res['privacy_status']}",
+                )
+                _mark_ran_today(daily_state_file, run_id)
+
+            logger.info("Quota status at end: %s", quota.status())
+            logger.info("=== Pipeline run completed successfully: %s ===", run_id)
+            return 0
+
+    except Exception as exc:
+        err_msg = f"RUN FAILED [{run_id}]: {exc}"
+        logger.error(err_msg)
+        logger.error(traceback.format_exc())
+        send_notification(cfg, err_msg)
+        print(err_msg, file=sys.stderr)
+        return 1
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run full automated YouTube Shorts pipeline.")
+    parser.add_argument("--dry-run", action="store_true", help="Run everything except YouTube upload")
+    parser.add_argument("--topic", type=str, default=None, help="Override trending topic with custom topic")
+    parser.add_argument("--daily-once", action="store_true", help="Wait for network on boot and skip if today already succeeded")
+    parser.add_argument("--copy-to", type=str, default=None, help="Optional directory to copy the final MP4 into (e.g. ~/Desktop)")
+    args = parser.parse_args()
+    sys.exit(run_pipeline(dry_run=args.dry_run, override_topic=args.topic, daily_once=args.daily_once, copy_to=args.copy_to))
+
+
+if __name__ == "__main__":
+    main()

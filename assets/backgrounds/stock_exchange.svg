@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="65%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#bgGrad)"/>
+  
+        <rect x="90" y="340" width="900" height="480" rx="20" fill="#0F172A" stroke="#475569" stroke-width="10"/>
+        <rect x="170" y="620" width="75" height="140" fill="#EF4444"/>
+        <rect x="285" y="540" width="75" height="220" fill="#10B981"/>
+        <rect x="400" y="590" width="75" height="170" fill="#10B981"/>
+        <rect x="515" y="480" width="75" height="280" fill="#10B981"/>
+        <rect x="630" y="520" width="75" height="240" fill="#EF4444"/>
+        <rect x="745" y="410" width="75" height="350" fill="#10B981"/>
+        
+  <!-- Ground / Floor Band -->
+  <rect x="0" y="1240" width="1080" height="680" fill="#334155"/>
+  <line x1="0" y1="1240" x2="1080" y2="1240" stroke="#1E293B" stroke-width="8" opacity="0.25"/>
+</svg>

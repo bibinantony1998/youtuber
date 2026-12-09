@@ -1,0 +1,132 @@
+{
+  "characters": [
+    {
+      "id": "maya",
+      "role": "Founder & Strategist"
+    },
+    {
+      "id": "arjun",
+      "role": "Engineer & Builder"
+    },
+    {
+      "id": "elena",
+      "role": "Historian & Storyteller"
+    },
+    {
+      "id": "vikram",
+      "role": "Executive & Investor"
+    },
+    {
+      "id": "kenji",
+      "role": "Scientist & Researcher"
+    },
+    {
+      "id": "zara",
+      "role": "Economist & Analyst"
+    },
+    {
+      "id": "leo",
+      "role": "Artisan & Inventor"
+    },
+    {
+      "id": "nora",
+      "role": "Journalist & Explorer"
+    }
+  ],
+  "expressions": [
+    "neutral",
+    "happy",
+    "thinking",
+    "surprised",
+    "determined",
+    "worried"
+  ],
+  "backgrounds": [
+    {
+      "id": "office_modern",
+      "label": "Modern Startup Office"
+    },
+    {
+      "id": "boardroom",
+      "label": "Executive Boardroom"
+    },
+    {
+      "id": "workshop_garage",
+      "label": "Founder Garage Workshop"
+    },
+    {
+      "id": "factory_floor",
+      "label": "Industrial Factory Floor"
+    },
+    {
+      "id": "city_skyline_day",
+      "label": "Daytime City Skyline"
+    },
+    {
+      "id": "city_skyline_night",
+      "label": "Night City Skyline"
+    },
+    {
+      "id": "bank_vault",
+      "label": "Central Bank & Vault"
+    },
+    {
+      "id": "stock_exchange",
+      "label": "Financial Trading Floor"
+    },
+    {
+      "id": "library_archive",
+      "label": "Historical Archive Library"
+    },
+    {
+      "id": "university_lecture",
+      "label": "University Lecture Hall"
+    },
+    {
+      "id": "lab_science",
+      "label": "Science Research Lab"
+    },
+    {
+      "id": "server_room",
+      "label": "Data Center & Servers"
+    },
+    {
+      "id": "cafe_idea",
+      "label": "Neighborhood Idea Cafe"
+    },
+    {
+      "id": "harbor_trade",
+      "label": "Global Trade Harbor"
+    },
+    {
+      "id": "railroad_era",
+      "label": "Vintage Rail Station"
+    },
+    {
+      "id": "space_launch",
+      "label": "Aerospace Launchpad"
+    },
+    {
+      "id": "courtroom_hall",
+      "label": "Policy & Court Hall"
+    },
+    {
+      "id": "abstract_timeline",
+      "label": "Editorial Story Backdrop"
+    }
+  ],
+  "props": [
+    "lightbulb",
+    "rocket",
+    "coin_stack",
+    "chart_up",
+    "chart_down",
+    "document",
+    "laptop",
+    "globe",
+    "clock",
+    "megaphone",
+    "trophy",
+    "gear"
+  ]
+}

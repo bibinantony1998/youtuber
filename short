@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="$ROOT_DIR/.venv/bin/python"
+
+if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'EOF'
+Usage:
+  ./short                          Make a video using the next topic in topics.txt (or trending wildcard if empty) and save to ~/Desktop
+  ./short "Your topic here"        Make a video for this exact topic right now and save to ~/Desktop
+  ./short add "Topic for later"    Add a topic to topics.txt queue
+  ./short list                     Show queued topics in topics.txt
+  ./short schedule                 Turn on daily on-boot auto-generation to ~/Desktop
+  ./short schedule-upload          Turn on daily on-boot auto-upload to YouTube (requires client_secret.json)
+  ./short unschedule               Turn off daily auto-run
+  ./short upload "Topic"           Make & upload a Short to YouTube (optional topic; uses queue/wildcard if omitted)
+EOF
+  exit 0
+fi
+
+case "${1:-}" in
+  add)
+    shift
+    exec "$PY" "$ROOT_DIR/topic.py" --add "$*"
+    ;;
+  list)
+    exec "$PY" "$ROOT_DIR/topic.py" --list
+    ;;
+  schedule)
+    exec "$PY" "$ROOT_DIR/scripts/install_scheduler.py" --dry-run-desktop
+    ;;
+  schedule-upload)
+    exec "$PY" "$ROOT_DIR/scripts/install_scheduler.py"
+    ;;
+  unschedule)
+    exec "$PY" "$ROOT_DIR/scripts/install_scheduler.py" --uninstall
+    ;;
+  upload)
+    shift
+    if [[ $# -gt 0 ]]; then
+      exec "$PY" "$ROOT_DIR/run.py" --copy-to "$HOME/Desktop" --topic "$*"
+    else
+      exec "$PY" "$ROOT_DIR/run.py" --copy-to "$HOME/Desktop"
+    fi
+    ;;
+  "")
+    exec "$PY" "$ROOT_DIR/run.py" --dry-run --copy-to "$HOME/Desktop"
+    ;;
+  *)
+    exec "$PY" "$ROOT_DIR/run.py" --dry-run --copy-to "$HOME/Desktop" --topic "$*"
+    ;;
+esac

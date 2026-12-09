@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">
+  <!-- Neck -->
+  <rect x="224" y="65" width="52" height="68" rx="22" fill="#8E5834" stroke="#1E293B" stroke-width="8"/>
+  <!-- Left & Right Arms -->
+  <path d="M150,145 Q102,225 122,325" fill="none" stroke="#15803D" stroke-width="52" stroke-linecap="round"/>
+  <path d="M150,145 Q102,225 122,325" fill="none" stroke="#1E293B" stroke-width="64" stroke-linecap="round" opacity="0.15"/>
+  <circle cx="122" cy="336" r="24" fill="#A96F47" stroke="#1E293B" stroke-width="8"/>
+  <path d="M350,145 Q398,225 378,325" fill="none" stroke="#15803D" stroke-width="52" stroke-linecap="round"/>
+  <circle cx="378" cy="336" r="24" fill="#A96F47" stroke="#1E293B" stroke-width="8"/>
+  <!-- Rounded Capsule Torso -->
+  <rect x="145" y="112" width="210" height="295" rx="76" fill="#15803D" stroke="#1E293B" stroke-width="8"/>
+  <!-- Subtle Highlight -->
+  <path d="M168,175 Q172,132 212,128" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.28"/>
+  
+        <polygon points="185,120 250,195 315,120" fill="#DCFCE7" stroke="#1E293B" stroke-width="6" stroke-linejoin="round"/>
+        <rect x="155" y="265" width="190" height="24" rx="10" fill="#B45309" stroke="#1E293B" stroke-width="6"/>
+        <rect x="234" y="261" width="32" height="32" rx="6" fill="#FACC15" stroke="#1E293B" stroke-width="5"/>
+        
+  <!-- Waist Base -->
+  <rect x="172" y="395" width="66" height="92" rx="22" fill="#1E293B" stroke="#1E293B" stroke-width="8"/>
+  <rect x="262" y="395" width="66" height="92" rx="22" fill="#1E293B" stroke="#1E293B" stroke-width="8"/>
+</svg>

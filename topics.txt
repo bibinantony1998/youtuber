@@ -1,0 +1,4 @@
+# Add one topic per line below.
+# When you run ./short (or the daily schedule), the pipeline picks the top topic here first.
+# When this list is empty, it automatically falls back to a trending wildcard topic.
+# Lines starting with # are ignored. Completed topics are automatically marked as # [done ...].
