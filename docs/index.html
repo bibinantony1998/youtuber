@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shorts Studio — Automated 9:16 Cartoon Explainers</title>
+  <meta name="description" content="Automated YouTube Shorts pipeline & native macOS app: trending discovery, multi-source fact verification, Kokoro TTS, Whisper captions, and 9:16 2D cartoon rendering." />
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #0f172a;
+      --surface-2: #162036;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --teal: #14b8a6;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --gold: #ffd166;
+      --green: #22c55e;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(900px 500px at 15% -5%, rgba(20, 184, 166, 0.16), transparent 60%),
+        radial-gradient(800px 500px at 85% 0%, rgba(59, 130, 246, 0.18), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+    /* Top Nav */
+    nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 11, 20, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--teal), var(--blue));
+      display: grid; place-items: center; font-weight: 800; color: #fff;
+    }
+    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 14px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      cursor: pointer; transition: transform .15s ease, border-color .15s ease, background .15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.28); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--teal), var(--blue));
+      border: none; color: #fff;
+      box-shadow: 0 10px 28px rgba(37, 99, 235, 0.35);
+    }
+
+    /* Hero */
+    .hero { padding: 68px 0 42px; text-align: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      background: rgba(20, 184, 166, 0.14); color: #5eead4;
+      border: 1px solid rgba(20, 184, 166, 0.35);
+      margin-bottom: 18px;
+    }
+    .hero h1 {
+      font-size: clamp(34px, 5vw, 56px); line-height: 1.08;
+      margin: 0 auto 16px; max-width: 820px; letter-spacing: -0.02em;
+    }
+    .grad {
+      background: linear-gradient(90deg, #5eead4, #60a5fa, #ffd166);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      max-width: 680px; margin: 0 auto 28px; color: var(--muted); font-size: 17px;
+    }
+    .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 14px; }
+    .release-meta { font-size: 12.5px; color: var(--muted); }
+
+    /* Interactive App View Showcase */
+    .showcase-grid {
+      display: grid; grid-template-columns: 1.55fr 0.75fr; gap: 22px;
+      margin: 34px 0 70px; align-items: stretch;
+    }
+    @media (max-width: 920px) {
+      .showcase-grid { grid-template-columns: 1fr; }
+    }
+    .mac-window {
+      background: #0d1322; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 16px; overflow: hidden;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
+      display: flex; flex-direction: column;
+    }
+    .mac-titlebar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; background: #0a0f1c; border-bottom: 1px solid var(--border);
+    }
+    .traffic { display: flex; gap: 8px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+
+    .app-header {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+    }
+    .app-header-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .app-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .status-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+    }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .status-dot.amber { background: var(--amber); }
+
+    .app-tabs { display: flex; gap: 8px; margin-top: 14px; }
+    .app-tab {
+      padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+      background: rgba(255,255,255,0.10); color: #e2e8f0; border: none; cursor: pointer;
+    }
+    .app-tab.active { background: #fff; color: #0f172a; }
+
+    .app-body { padding: 18px 20px; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mode-card {
+      padding: 12px; border-radius: 10px; text-align: left; cursor: pointer;
+      border: 1.5px solid var(--border); background: var(--surface);
+      color: var(--text);
+    }
+    .mode-card.active { border-color: var(--blue); background: rgba(59, 130, 246, 0.12); }
+    .mode-card strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .mode-card span { font-size: 11.5px; color: var(--muted); }
+
+    .topic-input-row { display: flex; gap: 8px; }
+    .topic-input {
+      flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: #090e1a; color: var(--text); font-size: 13px;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      font-size: 11px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(59, 130, 246, 0.14); color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.25); cursor: pointer;
+    }
+    .stepper { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .step-pill {
+      text-align: center; padding: 6px 4px; border-radius: 8px; font-size: 11px; font-weight: 600;
+      background: rgba(148, 163, 184, 0.12); color: var(--muted);
+    }
+    .step-pill.active { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+    .step-pill.done { background: rgba(34, 197, 94, 0.20); color: #86efac; }
+
+    .console-box {
+      background: #060911; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px; color: #cbd5e1; min-height: 118px; max-height: 150px; overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .hidden { display: none !important; }
+
+    .settings-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .settings-val { color: var(--muted); font-family: ui-monospace, monospace; font-size: 11.5px; }
+
+    /* Phone Output Card */
+    .phone-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    }
+    .phone-frame {
+      width: 100%; max-width: 270px; aspect-ratio: 9 / 16; border-radius: 22px;
+      overflow: hidden; border: 4px solid #1e293b;
+      box-shadow: 0 20px 44px rgba(0,0,0,0.5);
+      background: #0b1120;
+    }
+    .phone-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* Sections */
+    section { padding: 48px 0; }
+    .section-title { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.01em; }
+    .section-sub { color: var(--muted); margin: 0 0 26px; font-size: 15px; }
+
+    .cards-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 16px; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .badge-num {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 6px; margin-bottom: 10px;
+      background: rgba(20, 184, 166, 0.16); color: #5eead4;
+    }
+
+    /* Cast grid */
+    .cast-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; }
+    .cast-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 10px; text-align: center;
+    }
+    .cast-card img { width: 92px; height: 116px; object-fit: contain; }
+    .cast-card strong { display: block; font-size: 13.5px; margin-top: 6px; }
+    .cast-card span { font-size: 11.5px; color: var(--muted); }
+
+    pre.cli {
+      background: #0a0f1c; border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; overflow-x: auto; font-size: 13px; color: #e2e8f0;
+    }
+    footer {
+      border-top: 1px solid var(--border); padding: 28px 0 42px; color: var(--muted);
+      font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <div class="brand">
+        <div class="brand-badge">S</div>
+        <span>Shorts Studio</span>
+      </div>
+      <div class="nav-links">
+        <a href="#app-ui">App UI</a>
+        <a href="#pipeline">Pipeline</a>
+        <a href="#cast">Asset Kit</a>
+        <a href="#quickstart">CLI &amp; Setup</a>
+        <a class="btn btn-primary" id="nav-dl" href="https://github.com/bibinantony1998/youtuber/releases/latest/download/ShortsCreator.dmg">Download .dmg</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero container">
+    <div class="pill">100% Local Rendering &bull; Kokoro TTS &bull; Whisper Captions &bull; Fact-Verified</div>
+    <h1>Turn Any Topic or Trend into a <span class="grad">9:16 Cartoon Short</span></h1>
+    <p>
+      An end-to-end automated YouTube Shorts pipeline &amp; native macOS desktop app.
+      Discovers trending topics, verifies every claim against 3+ reputable sources, narrates locally with Kokoro,
+      renders an original flat 2D cartoon video, and uploads safely as private.
+    </p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" id="hero-dl" href="https://github.com/bibinantony1998/youtuber/releases/latest/download/ShortsCreator.dmg">
+        Download ShortsCreator.dmg (macOS)
+      </a>
+      <a class="btn" href="https://github.com/bibinantony1998/youtuber">View Source on GitHub</a>
+      <a class="btn" href="https://github.com/bibinantony1998/youtuber/releases">All Releases</a>
+    </div>
+    <div class="release-meta" id="release-meta">Latest release checks GitHub Releases automatically (Apple Silicon macOS 13+).</div>
+  </header>
+
+  <main class="container">
+    <!-- Interactive App View UI -->
+    <section id="app-ui" style="padding-top: 10px;">
+      <div class="showcase-grid">
+        <div class="mac-window">
+          <div class="mac-titlebar">
+            <div class="traffic"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+            <span style="font-size:12px;color:var(--muted);font-weight:600;">Shorts Studio — Native macOS App Preview</span>
+            <span style="font-size:11px;color:var(--muted);" id="ui-ver">v1.1.0</span>
+          </div>
+          <div class="app-header">
+            <div class="app-header-top">
+              <div>
+                <strong style="font-size:17px;">Shorts Studio</strong>
+                <div style="font-size:12px;color:#cbd5e1;">2D Cartoon Business &amp; History Shorts Generator</div>
+              </div>
+              <div class="app-badges">
+                <span class="status-chip"><span class="status-dot"></span>Gemini Ready</span>
+                <span class="status-chip"><span class="status-dot amber"></span>YouTube OAuth Configurable</span>
+              </div>
+            </div>
+            <div class="app-tabs">
+              <button class="app-tab active" onclick="switchTab('create', this)">Create</button>
+              <button class="app-tab" onclick="switchTab('queue', this)">Queue (topics.txt)</button>
+              <button class="app-tab" onclick="switchTab('settings', this)">Settings &amp; Updates</button>
+            </div>
+          </div>
+
+          <!-- CREATE TAB -->
+          <div class="app-body" id="tab-create">
+            <div class="mode-cards">
+              <button class="mode-card active" id="mode-custom" onclick="setMode('custom')">
+                <strong>Custom Topic</strong>
+                <span>Create a Short about any topic you type</span>
+              </button>
+              <button class="mode-card" id="mode-wild" onclick="setMode('wildcard')">
+                <strong>Wildcard / Queue</strong>
+                <span>Pulls from topics.txt or trending wildcard</span>
+              </button>
+            </div>
+
+            <div class="topic-input-row">
+              <input class="topic-input" id="demo-topic" value="How UPI transformed digital payments in India" />
+              <button class="btn btn-primary" onclick="runDemo()">Simulate Create</button>
+            </div>
+
+            <div class="chips">
+              <span class="chip" onclick="pickChip(this)">How UPI transformed digital payments in India</span>
+              <span class="chip" onclick="pickChip(this)">History of ISRO Mangalyaan mission</span>
+              <span class="chip" onclick="pickChip(this)">How container shipping reshaped global trade</span>
+              <span class="chip" onclick="pickChip(this)">How NVIDIA grew from gaming chips to AI</span>
+            </div>
+
+            <div class="stepper" id="demo-stepper">
+              <div class="step-pill done">Topic</div>
+              <div class="step-pill done">Research</div>
+              <div class="step-pill done">Script &amp; Verify</div>
+              <div class="step-pill done">Voice &amp; Captions</div>
+              <div class="step-pill done">Render MP4</div>
+            </div>
+
+            <div class="console-box" id="demo-console">[INFO] Selected topic: How UPI transformed digital payments in India
+[INFO] Research saved: 6 sources (Wikipedia, Business Today, BHIM UPI, Hindu BusinessLine) -> 14 facts
+[INFO] Verification PASSED (9 scenes verified against 6 sources)
+[INFO] Merged Kokoro narration: 53.59s | Whisper captions: 102 words -> 34 chunks
+[INFO] Render complete: 1080x1920 @ 30fps -> ~/Desktop/How UPI Revolutionized Digital Payments.mp4</div>
+          </div>
+
+          <!-- QUEUE TAB -->
+          <div class="app-body hidden" id="tab-queue">
+            <div class="settings-row"><span>1. History of ISRO Mangalyaan mission</span><span class="settings-val">Queued in topics.txt</span></div>
+            <div class="settings-row"><span>2. How Amul built India's dairy cooperative</span><span class="settings-val">Queued in topics.txt</span></div>
+            <div class="settings-row"><span>3. Empty queue fallback</span><span class="settings-val">Auto-picks Google Trends IN / Wikipedia Top</span></div>
+            <p style="font-size:12.5px;color:var(--muted);margin:4px 0 0;">
+              Add topics in the app or via <code>./short add "..."</code>. Completed runs are marked <code># [done]</code> automatically after rendering succeeds.
+            </p>
+          </div>
+
+          <!-- SETTINGS TAB -->
+          <div class="app-body hidden" id="tab-settings">
+            <div class="settings-row"><span>Gemini API Key (.env)</span><span class="settings-val">Masked SecureField &bull; Saved safely</span></div>
+            <div class="settings-row"><span>YouTube OAuth (client_secret.json)</span><span class="settings-val">Native file picker + Connect YouTube button</span></div>
+            <div class="settings-row"><span>Publish Safety Mode</span><span class="settings-val">First 20 uploads forced private</span></div>
+            <div class="settings-row"><span>GitHub Releases Updater</span><span class="settings-val">bibinantony1998/youtuber &bull; Check &amp; Download DMG</span></div>
+          </div>
+        </div>
+
+        <!-- 9:16 Live Preview Frame -->
+        <div class="phone-card">
+          <div style="text-align:center;margin-bottom:10px;">
+            <strong style="font-size:14px;">Real Rendered 9:16 Output</strong>
+            <div style="font-size:12px;color:var(--muted);">1080&times;1920 &bull; Highlighted Captions</div>
+          </div>
+          <div class="phone-frame">
+            <img src="assets/preview_short.png" alt="Rendered 9:16 cartoon YouTube Short frame" />
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:10px;text-align:center;">
+            Saved directly to Desktop named after the generated Short title.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9-Stage Pipeline -->
+    <section id="pipeline">
+      <h2 class="section-title">10-Module Automated Pipeline</h2>
+      <p class="section-sub">Every stage is standalone, logged to <code>logs/&lt;run_id&gt;.log</code>, protected by an overlap lock, and fails safely before uploading.</p>
+      <div class="cards-3">
+        <div class="card"><span class="badge-num">01 &bull; topic.py</span><h3>Topic Queue &amp; Wildcard</h3><p>Prioritizes manual topic or <code>topics.txt</code> queue; falls back to Google Trends (IN), Wikipedia Top, and YouTube Trending with safety &amp; repeat filters.</p></div>
+        <div class="card"><span class="badge-num">02 &bull; research.py</span><h3>3+ Reputable Sources</h3><p>Searches Wikipedia, Brave Search, Wikipedia citations, and OpenAlex papers. Distills atomic cited facts into <code>research/&lt;run_id&gt;.json</code>.</p></div>
+        <div class="card"><span class="badge-num">03 &bull; script.py</span><h3>Scene-by-Scene Script</h3><p>Writes 8&ndash;12 scenes with a &le;2s hook, asset kit IDs, 2-line phone-readable cards, and strict claim-to-source mappings.</p></div>
+        <div class="card"><span class="badge-num">04 &bull; verify.py</span><h3>Second-Pass Fact Check</h3><p>Checks every number, date, quote, and claim against the source text. Triggers 1 revision or fails safely before rendering.</p></div>
+        <div class="card"><span class="badge-num">05 &bull; voice.py</span><h3>Local Kokoro ONNX TTS</h3><p>Generates per-scene narration and auto-fits pace so total speech stays smoothly inside the 45&ndash;55 second Shorts sweet spot.</p></div>
+        <div class="card"><span class="badge-num">06 &bull; captions.py</span><h3>Local Whisper Timestamps</h3><p>Uses <code>faster-whisper</code> (<code>base.en</code>) for exact word-level timestamps grouped into punchy highlighted caption chunks.</p></div>
+        <div class="card"><span class="badge-num">07 &bull; render.py</span><h3>Original 2D Video Render</h3><p>Composes layered characters with bobbing heads, Ken Burns zoom/pan, date badges, captions, and self-generated marimba music into 1080&times;1920 MP4.</p></div>
+        <div class="card"><span class="badge-num">08 &bull; meta.py</span><h3>Metadata &amp; Disclosures</h3><p>Generates title (&lt;70 chars + <code>#Shorts</code>), cited source URLs, AI narration disclosure line, and search tags.</p></div>
+        <div class="card"><span class="badge-num">09 &bull; upload.py</span><h3>Safe YouTube Upload</h3><p>YouTube Data API v3 OAuth uploader that enforces <code>private</code> on the first 20 runs and sets synthetic media disclosure.</p></div>
+      </div>
+    </section>
+
+    <!-- Original Asset Kit -->
+    <section id="cast">
+      <h2 class="section-title">Original Layered 2D Asset Kit</h2>
+      <p class="section-sub">Procedurally generated SVG/PNG assets in <code>/assets</code>: 8 characters, 6 expressions, 18 backgrounds, and 12 props.</p>
+      <div class="cast-grid">
+        <div class="cast-card"><img src="assets/char_maya.png" alt="Maya" /><strong>Maya</strong><span>Founder</span></div>
+        <div class="cast-card"><img src="assets/char_arjun.png" alt="Arjun" /><strong>Arjun</strong><span>Engineer</span></div>
+        <div class="cast-card"><img src="assets/char_elena.png" alt="Elena" /><strong>Elena</strong><span>Historian</span></div>
+        <div class="cast-card"><img src="assets/char_vikram.png" alt="Vikram" /><strong>Vikram</strong><span>Executive</span></div>
+        <div class="cast-card"><img src="assets/char_kenji.png" alt="Kenji" /><strong>Kenji</strong><span>Scientist</span></div>
+        <div class="cast-card"><img src="assets/char_zara.png" alt="Zara" /><strong>Zara</strong><span>Economist</span></div>
+        <div class="cast-card"><img src="assets/char_leo.png" alt="Leo" /><strong>Leo</strong><span>Inventor</span></div>
+        <div class="cast-card"><img src="assets/char_nora.png" alt="Nora" /><strong>Nora</strong><span>Journalist</span></div>
+      </div>
+    </section>
+
+    <!-- CLI & Auto Release -->
+    <section id="quickstart">
+      <h2 class="section-title">Terminal Launcher &amp; Auto-Releases</h2>
+      <p class="section-sub">Run from Terminal with <code>./short</code> or launch <strong>Shorts Studio</strong> from <code>ShortsCreator.dmg</code>.</p>
+      <pre class="cli"># Make a Short on a specific topic (saves "&lt;Title&gt;.mp4" to Desktop)
+./short "How UPI transformed digital payments in India"
+
+# Queue topics for later or run next queued / wildcard trending topic
+./short add "ISRO Chandrayaan-3 mission"
+./short
+
+# Rebuild macOS DMG locally or push to main for automatic GitHub Release + Pages deploy
+./scripts/build_dmg.sh</pre>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span>Shorts Studio &bull; Local-First Automated YouTube Shorts Pipeline</span>
+    <span><a href="https://github.com/bibinantony1998/youtuber">GitHub Repository</a> &bull; <a href="https://github.com/bibinantony1998/youtuber/releases">Releases</a></span>
+  </footer>
+
+  <script>
+    function switchTab(id, btn) {
+      document.querySelectorAll('.app-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ['create', 'queue', 'settings'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== id);
+      });
+    }
+    function setMode(m) {
+      document.getElementById('mode-custom').classList.toggle('active', m === 'custom');
+      document.getElementById('mode-wild').classList.toggle('active', m === 'wildcard');
+      const input = document.getElementById('demo-topic');
+      if (m === 'wildcard') {
+        input.value = 'Wildcard (pulls next topics.txt item or trending topic)';
+        input.disabled = true;
+      } else {
+        input.disabled = false;
+        input.value = 'How UPI transformed digital payments in India';
+      }
+    }
+    function pickChip(el) {
+      setMode('custom');
+      document.getElementById('demo-topic').value = el.textContent.trim();
+    }
+    function runDemo() {
+      const topic = document.getElementById('demo-topic').value.trim() || 'Trending Wildcard';
+      const pills = Array.from(document.querySelectorAll('#demo-stepper .step-pill'));
+      const box = document.getElementById('demo-console');
+      const msgs = [
+        `[INFO] Topic selected: ${topic}`,
+        `[INFO] Fetching 3+ reputable sources & distilling cited facts...`,
+        `[INFO] Script generated (9 scenes) -> Second-pass verification PASSED`,
+        `[INFO] Kokoro TTS synthesized (51.4s) + Whisper word timestamps ready`,
+        `[INFO] Rendered 1080x1920 MP4 -> Saved to ~/Desktop!`
+      ];
+      pills.forEach(p => { p.classList.remove('done', 'active'); });
+      box.textContent = `[INFO] Starting pipeline...\n`;
+      let i = 0;
+      const timer = setInterval(() => {
+        if (i > 0) pills[i - 1].classList.replace('active', 'done');
+        if (i < pills.length) {
+          pills[i].classList.add('active');
+          box.textContent += msgs[i] + '\n';
+          box.scrollTop = box.scrollHeight;
+          i++;
+        } else {
+          clearInterval(timer);
+        }
+      }, 420);
+    }
+
+    // Fetch live GitHub Release info
+    fetch('https://api.github.com/repos/bibinantony1998/youtuber/releases/latest')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data || !data.tag_name) return;
+        const dmg = (data.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.dmg'));
+        if (dmg && dmg.browser_download_url) {
+          document.getElementById('hero-dl').href = dmg.browser_download_url;
+          document.getElementById('nav-dl').href = dmg.browser_download_url;
+          document.getElementById('hero-dl').textContent = `Download ${data.tag_name} (.dmg)`;
+          document.getElementById('ui-ver').textContent = data.tag_name;
+          const mb = (dmg.size / (1024 * 1024)).toFixed(2);
+          document.getElementById('release-meta').textContent =
+            `Latest GitHub Release: ${data.tag_name} (${mb} MB) • Apple Silicon macOS 13+`;
+        }
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
