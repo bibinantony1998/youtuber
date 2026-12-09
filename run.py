@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import re
 import shutil
 import socket
 import sys
@@ -85,6 +86,24 @@ def _already_ran_today(state_file: str | Path) -> bool:
 
 def _mark_ran_today(state_file: str | Path, run_id: str) -> None:
     write_json(state_file, {"last_success_date": date.today().isoformat(), "run_id": run_id})
+
+
+def _safe_video_stem(title: str, fallback: str) -> str:
+    """Turn a Short title into a clean, filesystem-safe filename stem."""
+    cleaned = re.sub(r"#shorts\b", "", title, flags=re.IGNORECASE)
+    cleaned = re.sub(r'[\\/:*?"<>|]+', " ", cleaned)
+    cleaned = " ".join(cleaned.split()).strip(" .-_")
+    return (cleaned[:80].rstrip(" .-_") or fallback)
+
+
+def _unique_dest_path(dest_dir: Path, stem: str, ext: str = ".mp4") -> Path:
+    candidate = dest_dir / f"{stem}{ext}"
+    if not candidate.exists():
+        return candidate
+    idx = 2
+    while (dest_dir / f"{stem} ({idx}){ext}").exists():
+        idx += 1
+    return dest_dir / f"{stem} ({idx}){ext}"
 
 
 def run_pipeline(
@@ -201,7 +220,8 @@ def run_pipeline(
             if copy_to:
                 dest_dir = Path(copy_to).expanduser().resolve()
                 dest_dir.mkdir(parents=True, exist_ok=True)
-                dest_file = dest_dir / f"short_{run_id}.mp4"
+                stem = _safe_video_stem(meta_data.get("title", ""), fallback=f"short_{run_id}")
+                dest_file = _unique_dest_path(dest_dir, stem, ".mp4")
                 shutil.copy2(video_path, dest_file)
                 logger.info("Copied rendered Short to %s", dest_file)
 

@@ -9,6 +9,11 @@ DMG_PATH="$DIST_DIR/ShortsCreator.dmg"
 DESKTOP_DMG="$HOME/Desktop/ShortsCreator.dmg"
 STAGING_DIR="$DIST_DIR/dmg_staging"
 
+APP_VERSION="${APP_VERSION:-1.1.0}"
+if [[ "${1:-}" == "--version" && -n "${2:-}" ]]; then
+  APP_VERSION="${2#v}"
+fi
+
 rm -rf "$APP_BUNDLE" "$STAGING_DIR" "$DMG_PATH"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$STAGING_DIR"
 
@@ -26,19 +31,26 @@ cat > "$DIST_DIR/icon.svg" <<'SVG'
     </linearGradient>
   </defs>
   <rect x="64" y="64" width="896" height="896" rx="210" fill="url(#bg)" stroke="#38BDF8" stroke-width="24"/>
-  <!-- 9:16 Short card inside -->
   <rect x="312" y="160" width="400" height="704" rx="56" fill="#0D9488" stroke="#F8FAFC" stroke-width="20"/>
-  <!-- Play triangle -->
   <polygon points="448,390 448,634 644,512" fill="#FACC15" stroke="#0F172A" stroke-width="20" stroke-linejoin="round"/>
-  <!-- Accent spark -->
   <circle cx="720" cy="240" r="46" fill="#F59E0B" stroke="#F8FAFC" stroke-width="14"/>
 </svg>
 SVG
 
-"$ROOT_DIR/.venv/bin/python" -c "
+if [[ -x "$ROOT_DIR/.venv/bin/python" ]] && "$ROOT_DIR/.venv/bin/python" -c "import cairosvg" 2>/dev/null; then
+  "$ROOT_DIR/.venv/bin/python" -c "
 import cairosvg
 cairosvg.svg2png(url='$DIST_DIR/icon.svg', write_to='$DIST_DIR/icon_1024.png', output_width=1024, output_height=1024)
 "
+elif command -v rsvg-convert >/dev/null 2>&1; then
+  rsvg-convert -w 1024 -h 1024 "$DIST_DIR/icon.svg" -o "$DIST_DIR/icon_1024.png"
+else
+  python3 -m pip install --quiet cairosvg
+  python3 -c "
+import cairosvg
+cairosvg.svg2png(url='$DIST_DIR/icon.svg', write_to='$DIST_DIR/icon_1024.png', output_width=1024, output_height=1024)
+"
+fi
 
 for sz in 16 32 128 256 512; do
   sips -z $sz $sz "$DIST_DIR/icon_1024.png" --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
@@ -48,13 +60,19 @@ done
 iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET_DIR" "$DIST_DIR/icon.svg" "$DIST_DIR/icon_1024.png"
 
-# 2. Compile native macOS Swift app (explicit macOS 13.0 deployment target)
+# 2. Compile native macOS SwiftUI + AppKit app (arm64 macOS 13.0+)
 swiftc -swift-version 5 -target arm64-apple-macosx13.0 -O \
   "$ROOT_DIR/desktop_app/ShortsCreator.swift" \
   -framework Cocoa \
+  -framework SwiftUI \
   -o "$APP_BUNDLE/Contents/MacOS/ShortsCreator"
 
-# 3. Write Info.plist with baked-in project directory
+# 3. Write Info.plist
+BAKED_PROJECT_DIR="$ROOT_DIR"
+if [[ "${CI:-}" == "true" ]]; then
+  BAKED_PROJECT_DIR=""
+fi
+
 cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -75,20 +93,20 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0</string>
+  <string>$APP_VERSION</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>$APP_VERSION</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>ShortsProjectDir</key>
-  <string>$ROOT_DIR</string>
+  <string>$BAKED_PROJECT_DIR</string>
 </dict>
 </plist>
 PLIST
 
-# 4. Ad-hoc sign so macOS handles local launches cleanly
+# 4. Ad-hoc sign
 codesign --force --deep --sign - "$APP_BUNDLE"
 
 # 5. Create compressed DMG with /Applications drag-install link
@@ -103,8 +121,11 @@ hdiutil create \
   "$DMG_PATH" >/dev/null
 
 rm -rf "$STAGING_DIR"
-cp "$DMG_PATH" "$DESKTOP_DMG"
 
-echo "Built app: $APP_BUNDLE"
+if [[ -z "${CI:-}" && -d "$HOME/Desktop" ]]; then
+  cp "$DMG_PATH" "$DESKTOP_DMG"
+  echo "Copied DMG to Desktop: $DESKTOP_DMG"
+fi
+
+echo "Built app ($APP_VERSION): $APP_BUNDLE"
 echo "Built DMG: $DMG_PATH"
-echo "Copied DMG to Desktop: $DESKTOP_DMG"

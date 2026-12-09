@@ -133,3 +133,7 @@ notifications:
   enabled: true
   method: "log" # log | telegram | email
   log_file: "logs/notifications.log"
+
+app:
+  version: "1.1.0"
+  github_repo: "bibinantony1998/youtuber"

@@ -1,0 +1,59 @@
+name: Release macOS DMG
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system deps (cairo, ffmpeg, librsvg)
+        run: brew install cairo ffmpeg librsvg
+
+      - name: Install Python deps & run unit tests
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pytest -v
+
+      - name: Compute release version
+        id: ver
+        run: |
+          BASE_VER=$(python -c "import yaml; c=yaml.safe_load(open('config.yaml')); print('.'.join(str(c.get('app',{}).get('version','1.1.0')).split('.')[:2]))")
+          CLEAN_VER="${BASE_VER}.${{ github.run_number }}"
+          TAG="v${CLEAN_VER}"
+          echo "clean=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build & verify ShortsCreator.dmg
+        run: |
+          chmod +x scripts/build_dmg.sh
+          ./scripts/build_dmg.sh --version "${{ steps.ver.outputs.clean }}"
+          hdiutil verify dist/ShortsCreator.dmg
+
+      - name: Create GitHub Release with DMG
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "Shorts Studio ${{ steps.ver.outputs.tag }}"
+          body: |
+            Automated build of **Shorts Studio** (${{ steps.ver.outputs.tag }}) from `main` (${{ github.sha }}).
+
+            ### Install / Update
+            1. Download `ShortsCreator.dmg` below (or click **Check for Updates** inside **Shorts Studio → Settings & Updates**).
+            2. Drag **Shorts Creator** into **Applications**.
+          files: |
+            dist/ShortsCreator.dmg
+          generate_release_notes: true

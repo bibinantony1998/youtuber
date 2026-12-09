@@ -1,276 +1,176 @@
 import Cocoa
+import SwiftUI
 
-class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    var window: NSWindow!
-    var customRadio: NSButton!
-    var wildcardRadio: NSButton!
-    var topicField: NSTextField!
-    var saveDesktopCheck: NSButton!
-    var uploadCheck: NSButton!
-    var createButton: NSButton!
-    var wildcardNowButton: NSButton!
-    var addQueueButton: NSButton!
-    var listQueueButton: NSButton!
-    var stopButton: NSButton!
-    var revealButton: NSButton!
-    var statusLabel: NSTextField!
-    var spinner: NSProgressIndicator!
-    var logView: NSTextView!
+struct AppStatus: Codable {
+    var gemini_set: Bool
+    var youtube_api_set: Bool
+    var client_secret_exists: Bool
+    var token_exists: Bool
+    var publish_mode: String
+    var force_private_until_run: Int
+    var completed_uploads: Int
+    var voice: String
+    var github_repo: String
+    var app_version: String
+    var queued_topics: [String]
+}
 
-    var runningProcess: Process?
-    var lastVideoPath: String?
-    var projectDir: String = ""
+enum PipelineStage: Int, CaseIterable {
+    case idle = 0
+    case topic = 1
+    case research = 2
+    case scriptVerify = 3
+    case voiceCaptions = 4
+    case render = 5
+    case done = 6
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        if let dir = Bundle.main.object(forInfoDictionaryKey: "ShortsProjectDir") as? String, !dir.isEmpty {
-            projectDir = dir
-        } else {
-            projectDir = "/Users/bibinantony/Documents/github/youtuber"
-        }
-
-        setupMenu()
-        setupUI()
-        refreshQueueHint()
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        return true
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        if let proc = runningProcess, proc.isRunning {
-            proc.terminate()
+    var title: String {
+        switch self {
+        case .idle: return "Idle"
+        case .topic: return "Topic"
+        case .research: return "Research"
+        case .scriptVerify: return "Script & Verify"
+        case .voiceCaptions: return "Voice & Captions"
+        case .render: return "Render MP4"
+        case .done: return "Done"
         }
     }
+}
 
-    private func setupMenu() {
-        let mainMenu = NSMenu()
-        let appMenuItem = NSMenuItem()
-        mainMenu.addItem(appMenuItem)
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit Shorts Creator", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appMenuItem.submenu = appMenu
+enum StudioTab: String, CaseIterable {
+    case create = "Create"
+    case queue = "Queue"
+    case settings = "Settings & Updates"
+}
 
-        let editMenuItem = NSMenuItem()
-        mainMenu.addItem(editMenuItem)
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        editMenuItem.submenu = editMenu
+final class StudioViewModel: ObservableObject {
+    @Published var activeTab: StudioTab = .create
+    @Published var useCustomTopic: Bool = true
+    @Published var topicText: String = ""
+    @Published var saveToDesktop: Bool = true
+    @Published var uploadToYouTube: Bool = false
 
-        NSApp.mainMenu = mainMenu
-    }
+    @Published var isRunning: Bool = false
+    @Published var stage: PipelineStage = .idle
+    @Published var statusMessage: String = "Ready to create a Short"
+    @Published var logText: String = ""
+    @Published var lastVideoPath: String? = nil
 
-    private func setupUI() {
-        window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "Shorts Creator"
-        window.minSize = NSSize(width: 640, height: 500)
-        window.center()
-        window.delegate = self
+    // Queue
+    @Published var queuedTopics: [String] = []
+    @Published var newQueueTopic: String = ""
 
-        let content = NSView(frame: window.contentRect(forFrameRect: window.frame))
-        window.contentView = content
+    // Settings
+    @Published var geminiKeyInput: String = ""
+    @Published var youtubeApiKeyInput: String = ""
+    @Published var selectedClientSecretPath: String = ""
+    @Published var geminiSet: Bool = false
+    @Published var youtubeApiSet: Bool = false
+    @Published var clientSecretExists: Bool = false
+    @Published var tokenExists: Bool = false
+    @Published var publishMode: String = "private"
+    @Published var forcePrivateUntil: Int = 20
+    @Published var completedUploads: Int = 0
+    @Published var voiceName: String = "am_michael"
+    @Published var githubRepo: String = "bibinantony1998/youtuber"
+    @Published var appVersion: String = "1.1.0"
+    @Published var settingsNotice: String = ""
 
-        let root = NSStackView()
-        root.orientation = .vertical
-        root.alignment = .leading
-        root.spacing = 12
-        root.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
-        root.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(root)
+    // Updates
+    @Published var updateStatus: String = "Not checked yet"
+    @Published var latestReleaseTag: String = ""
+    @Published var latestDmgUrl: String = ""
+    @Published var latestReleaseNotes: String = ""
+    @Published var isCheckingUpdate: Bool = false
+    @Published var isDownloadingUpdate: Bool = false
 
-        NSLayoutConstraint.activate([
-            root.topAnchor.constraint(equalTo: content.topAnchor),
-            root.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            root.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            root.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-        ])
+    @Published var projectDir: String = ""
+    private var runningProcess: Process?
 
-        // Header
-        let titleLabel = NSTextField(labelWithString: "Shorts Creator")
-        titleLabel.font = NSFont.systemFont(ofSize: 22, weight: .bold)
-        let subLabel = NSTextField(labelWithString: "Create 9:16 cartoon explainer Shorts from a custom topic or trending wildcard.")
-        subLabel.font = NSFont.systemFont(ofSize: 12)
-        subLabel.textColor = .secondaryLabelColor
-        root.addArrangedSubview(titleLabel)
-        root.addArrangedSubview(subLabel)
+    let samplePrompts = [
+        "How UPI transformed digital payments in India",
+        "History of ISRO Mangalyaan mission",
+        "How container shipping reshaped global trade",
+        "How NVIDIA grew from gaming chips to AI"
+    ]
 
-        // Mode radios
-        let modeRow = NSStackView()
-        modeRow.orientation = .horizontal
-        modeRow.spacing = 18
-        customRadio = NSButton(radioButtonWithTitle: "Custom Topic", target: self, action: #selector(modeChanged))
-        wildcardRadio = NSButton(radioButtonWithTitle: "Wildcard (Queue or Trending)", target: self, action: #selector(modeChanged))
-        customRadio.state = .on
-        modeRow.addArrangedSubview(customRadio)
-        modeRow.addArrangedSubview(wildcardRadio)
-        root.addArrangedSubview(modeRow)
+    let availableVoices = ["am_michael", "am_adam", "af_heart", "af_bella", "bm_george"]
+    let publishModes = ["private", "unlisted", "public"]
 
-        // Topic input + Queue buttons
-        let topicRow = NSStackView()
-        topicRow.orientation = .horizontal
-        topicRow.spacing = 8
-        topicRow.translatesAutoresizingMaskIntoConstraints = false
-
-        topicField = NSTextField()
-        topicField.placeholderString = "Enter a topic (e.g., How UPI transformed digital payments in India)"
-        topicField.font = NSFont.systemFont(ofSize: 13)
-        topicField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        addQueueButton = NSButton(title: "Add to Queue", target: self, action: #selector(addToQueue))
-        listQueueButton = NSButton(title: "Show Queue", target: self, action: #selector(showQueue))
-
-        topicRow.addArrangedSubview(topicField)
-        topicRow.addArrangedSubview(addQueueButton)
-        topicRow.addArrangedSubview(listQueueButton)
-        root.addArrangedSubview(topicRow)
-        topicRow.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -40).isActive = true
-
-        // Options row
-        let optsRow = NSStackView()
-        optsRow.orientation = .horizontal
-        optsRow.spacing = 20
-        saveDesktopCheck = NSButton(checkboxWithTitle: "Save video to Desktop", target: nil, action: nil)
-        saveDesktopCheck.state = .on
-        uploadCheck = NSButton(checkboxWithTitle: "Upload to YouTube (private; requires client_secret.json)", target: nil, action: nil)
-        uploadCheck.state = .off
-        optsRow.addArrangedSubview(saveDesktopCheck)
-        optsRow.addArrangedSubview(uploadCheck)
-        root.addArrangedSubview(optsRow)
-
-        // Action buttons
-        let btnRow = NSStackView()
-        btnRow.orientation = .horizontal
-        btnRow.spacing = 10
-
-        createButton = NSButton(title: "Create Video", target: self, action: #selector(startCustomOrSelected))
-        createButton.bezelStyle = .rounded
-        createButton.keyEquivalent = "\r"
-
-        wildcardNowButton = NSButton(title: "Run Trending Wildcard Now", target: self, action: #selector(startWildcardNow))
-        wildcardNowButton.bezelStyle = .rounded
-
-        stopButton = NSButton(title: "Stop", target: self, action: #selector(stopRun))
-        stopButton.isEnabled = false
-
-        revealButton = NSButton(title: "Reveal Video in Finder", target: self, action: #selector(revealVideo))
-        revealButton.isEnabled = false
-
-        let openFolderBtn = NSButton(title: "Open Project Folder", target: self, action: #selector(openProjectFolder))
-
-        btnRow.addArrangedSubview(createButton)
-        btnRow.addArrangedSubview(wildcardNowButton)
-        btnRow.addArrangedSubview(stopButton)
-        btnRow.addArrangedSubview(revealButton)
-        btnRow.addArrangedSubview(openFolderBtn)
-        root.addArrangedSubview(btnRow)
-
-        // Status row
-        let statusRow = NSStackView()
-        statusRow.orientation = .horizontal
-        statusRow.spacing = 8
-        spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isDisplayedWhenStopped = false
-        statusLabel = NSTextField(labelWithString: "Ready")
-        statusLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        statusRow.addArrangedSubview(spinner)
-        statusRow.addArrangedSubview(statusLabel)
-        root.addArrangedSubview(statusRow)
-
-        // Scrollable log output
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-
-        logView = NSTextView()
-        logView.isEditable = false
-        logView.isRichText = false
-        logView.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-        logView.backgroundColor = NSColor(calibratedWhite: 0.08, alpha: 1.0)
-        logView.textColor = NSColor(calibratedWhite: 0.92, alpha: 1.0)
-        logView.isVerticallyResizable = true
-        logView.isHorizontallyResizable = false
-        logView.autoresizingMask = [.width]
-        scroll.documentView = logView
-
-        root.addArrangedSubview(scroll)
-        scroll.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -40).isActive = true
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
-
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    @objc private func modeChanged() {
-        let isCustom = (customRadio.state == .on)
-        topicField.isEnabled = isCustom
-        if isCustom {
-            window.makeFirstResponder(topicField)
+    init() {
+        resolveProjectDir()
+        if let bundleVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !bundleVer.isEmpty {
+            appVersion = bundleVer
         }
+        refreshStatus()
     }
 
-    private func pythonBinary() -> String {
-        return "\(projectDir)/.venv/bin/python"
-    }
-
-    private func runScriptPath() -> String {
-        return "\(projectDir)/run.py"
-    }
-
-    private func topicScriptPath() -> String {
-        return "\(projectDir)/topic.py"
-    }
-
-    private func appendLog(_ text: String) {
-        DispatchQueue.main.async {
-            let attr = NSAttributedString(
-                string: text,
-                attributes: [
-                    .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular),
-                    .foregroundColor: NSColor(calibratedWhite: 0.92, alpha: 1.0),
-                ]
-            )
-            self.logView.textStorage?.append(attr)
-            self.logView.scrollToEndOfDocument(nil)
-        }
-    }
-
-    private func refreshQueueHint() {
-        let qPath = "\(projectDir)/topics.txt"
-        if let raw = try? String(contentsOfFile: qPath, encoding: .utf8) {
-            let items = raw.split(separator: "\n")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty && !$0.hasPrefix("#") }
-            if items.isEmpty {
-                appendLog("Ready. Project: \(projectDir)\nTopic queue (topics.txt) is empty -> Wildcard uses trending topics.\n")
-            } else {
-                appendLog("Ready. Project: \(projectDir)\nQueued topics in topics.txt (\(items.count)): \(items.joined(separator: " | "))\n")
-            }
-        } else {
-            appendLog("Ready. Project: \(projectDir)\n")
-        }
-    }
-
-    @objc private func addToQueue() {
-        let topic = topicField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !topic.isEmpty else {
-            statusLabel.stringValue = "Enter a topic first to add it to the queue."
+    func resolveProjectDir() {
+        let fm = FileManager.default
+        if let saved = UserDefaults.standard.string(forKey: "ShortsProjectDir"),
+           fm.fileExists(atPath: "\(saved)/run.py") {
+            projectDir = saved
             return
         }
+        if let baked = Bundle.main.object(forInfoDictionaryKey: "ShortsProjectDir") as? String,
+           fm.fileExists(atPath: "\(baked)/run.py") {
+            projectDir = baked
+            return
+        }
+        let home = fm.homeDirectoryForCurrentUser.path
+        let candidates = [
+            "\(home)/Documents/github/youtuber",
+            "\(home)/youtuber",
+            "\(home)/Projects/youtuber"
+        ]
+        for c in candidates where fm.fileExists(atPath: "\(c)/run.py") {
+            projectDir = c
+            return
+        }
+        projectDir = "\(home)/Documents/github/youtuber"
+    }
+
+    var pythonBin: String { "\(projectDir)/.venv/bin/python" }
+
+    func refreshStatus() {
+        guard FileManager.default.fileExists(atPath: pythonBin) else {
+            statusMessage = "Set project folder in Settings (.venv not found)"
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = self.runHelper(args: ["-m", "core.settings_helper", "status"])
+            if res.exitCode == 0, let data = res.output.data(using: .utf8),
+               let parsed = try? JSONDecoder().decode(AppStatus.self, from: data) {
+                DispatchQueue.main.async {
+                    self.applyStatus(parsed)
+                }
+            }
+        }
+    }
+
+    private func applyStatus(_ s: AppStatus) {
+        geminiSet = s.gemini_set
+        youtubeApiSet = s.youtube_api_set
+        clientSecretExists = s.client_secret_exists
+        tokenExists = s.token_exists
+        publishMode = s.publish_mode
+        forcePrivateUntil = s.force_private_until_run
+        completedUploads = s.completed_uploads
+        voiceName = s.voice
+        if !s.github_repo.isEmpty {
+            githubRepo = s.github_repo
+        }
+        queuedTopics = s.queued_topics
+    }
+
+    private func runHelper(args: [String]) -> (exitCode: Int32, output: String) {
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: pythonBinary())
-        proc.arguments = [topicScriptPath(), "--add", topic]
+        proc.executableURL = URL(fileURLWithPath: pythonBin)
+        proc.arguments = args
         proc.currentDirectoryURL = URL(fileURLWithPath: projectDir)
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
+        proc.environment = env
         let pipe = Pipe()
         proc.standardOutput = pipe
         proc.standardError = pipe
@@ -278,90 +178,49 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try proc.run()
             proc.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let out = String(data: data, encoding: .utf8) ?? ""
-            appendLog(out)
-            if proc.terminationStatus == 0 {
-                topicField.stringValue = ""
-                statusLabel.stringValue = "Added topic to topics.txt queue."
-            } else {
-                statusLabel.stringValue = "Could not add topic (check log)."
-            }
+            return (proc.terminationStatus, String(data: data, encoding: .utf8) ?? "")
         } catch {
-            appendLog("Error adding topic: \(error)\n")
+            return (1, "Error: \(error.localizedDescription)")
         }
     }
 
-    @objc private func showQueue() {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: pythonBinary())
-        proc.arguments = [topicScriptPath(), "--list"]
-        proc.currentDirectoryURL = URL(fileURLWithPath: projectDir)
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = pipe
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let out = String(data: data, encoding: .utf8) ?? ""
-            appendLog("--- Queued Topics (topics.txt) ---\n\(out)----------------------------------\n")
-        } catch {
-            appendLog("Error listing queue: \(error)\n")
-        }
-    }
-
-    @objc private func startCustomOrSelected() {
-        let topic = topicField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if customRadio.state == .on && !topic.isEmpty {
-            launchPipeline(topic: topic)
-        } else {
-            // If Custom radio was selected with blank input, treat gracefully as Wildcard
-            launchPipeline(topic: nil)
-        }
-    }
-
-    @objc private func startWildcardNow() {
-        launchPipeline(topic: nil)
-    }
-
-    private func launchPipeline(topic: String?) {
-        if let proc = runningProcess, proc.isRunning {
+    func startCreate(forceWildcard: Bool = false) {
+        guard !isRunning else { return }
+        guard FileManager.default.fileExists(atPath: pythonBin) else {
+            statusMessage = "Python .venv missing — check project folder in Settings."
             return
         }
 
-        guard FileManager.default.fileExists(atPath: pythonBinary()) else {
-            appendLog("ERROR: Python venv not found at \(pythonBinary())\n")
-            statusLabel.stringValue = "Missing project .venv"
-            return
-        }
+        let trimmed = topicText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveTopic: String? = (!forceWildcard && useCustomTopic && !trimmed.isEmpty) ? trimmed : nil
 
         lastVideoPath = nil
-        revealButton.isEnabled = false
-        logView.string = ""
+        logText = ""
+        stage = .topic
+        isRunning = true
 
-        var args = [runScriptPath()]
-        if uploadCheck.state != .on {
+        var args = ["\(projectDir)/run.py"]
+        if !uploadToYouTube {
             args.append("--dry-run")
         }
-        if saveDesktopCheck.state == .on {
+        if saveToDesktop {
             let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop").path
             args.append(contentsOf: ["--copy-to", desktop])
         }
-        if let t = topic, !t.isEmpty {
+        if let t = effectiveTopic {
             args.append(contentsOf: ["--topic", t])
-            statusLabel.stringValue = "Creating video for: \(t)"
+            statusMessage = "Creating Short: \(t)"
         } else {
-            statusLabel.stringValue = "Creating Wildcard video (queue / trending)..."
+            statusMessage = queuedTopics.isEmpty ? "Picking a trending wildcard topic..." : "Running next topic from queue..."
         }
 
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: pythonBinary())
+        proc.executableURL = URL(fileURLWithPath: pythonBin)
         proc.arguments = args
         proc.currentDirectoryURL = URL(fileURLWithPath: projectDir)
 
         var env = ProcessInfo.processInfo.environment
-        let extraPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        env["PATH"] = extraPath + ":" + (env["PATH"] ?? "")
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
         env["PYTHONUNBUFFERED"] = "1"
         proc.environment = env
 
@@ -373,8 +232,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let data = fh.availableData
             if data.isEmpty { return }
             if let chunk = String(data: data, encoding: .utf8) {
-                self?.appendLog(chunk)
-                self?.parseOutputPaths(chunk)
+                DispatchQueue.main.async {
+                    self?.logText.append(chunk)
+                    self?.parseProgress(chunk)
+                }
             }
         }
 
@@ -382,69 +243,845 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             pipe.fileHandleForReading.readabilityHandler = nil
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.spinner.stopAnimation(nil)
-                self.createButton.isEnabled = true
-                self.wildcardNowButton.isEnabled = true
-                self.stopButton.isEnabled = false
+                self.isRunning = false
                 if p.terminationStatus == 0 {
-                    self.statusLabel.stringValue = "Done! Video created successfully."
-                    if self.lastVideoPath != nil {
-                        self.revealButton.isEnabled = true
-                    }
+                    self.stage = .done
+                    self.statusMessage = "Video ready!"
+                    self.refreshStatus()
                 } else {
-                    self.statusLabel.stringValue = "Stopped or failed (exit \(p.terminationStatus)). Check log."
+                    self.statusMessage = "Failed or stopped (exit \(p.terminationStatus))"
                 }
             }
         }
 
         do {
-            createButton.isEnabled = false
-            wildcardNowButton.isEnabled = false
-            stopButton.isEnabled = true
-            spinner.startAnimation(nil)
-            appendLog("Starting: \(pythonBinary()) \(args.joined(separator: " "))\n\n")
+            logText = "$ \(pythonBin) \(args.joined(separator: " "))\n\n"
             try proc.run()
             runningProcess = proc
         } catch {
-            spinner.stopAnimation(nil)
-            createButton.isEnabled = true
-            wildcardNowButton.isEnabled = true
-            stopButton.isEnabled = false
-            statusLabel.stringValue = "Failed to launch pipeline."
-            appendLog("Launch error: \(error)\n")
+            isRunning = false
+            stage = .idle
+            statusMessage = "Launch error: \(error.localizedDescription)"
         }
     }
 
-    private func parseOutputPaths(_ chunk: String) {
+    func stopRun() {
+        if let proc = runningProcess, proc.isRunning {
+            proc.terminate()
+            logText.append("\n[Stopped by user]\n")
+        }
+    }
+
+    private func parseProgress(_ chunk: String) {
         for line in chunk.components(separatedBy: .newlines) {
-            if let range = line.range(of: "Copied rendered Short to ") {
-                let path = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                DispatchQueue.main.async { self.lastVideoPath = path }
+            if line.contains("Selected topic:") {
+                stage = .research
+                statusMessage = "Researching reputable sources..."
+            } else if line.contains("Research saved:") {
+                stage = .scriptVerify
+                statusMessage = "Writing & verifying script..."
+            } else if line.contains("Verification PASSED") {
+                stage = .voiceCaptions
+                statusMessage = "Generating narration & Whisper captions..."
+            } else if line.contains("Rendering ") {
+                stage = .render
+                statusMessage = "Rendering 1080x1920 cartoon MP4..."
+            } else if let range = line.range(of: "Copied rendered Short to ") {
+                lastVideoPath = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
             } else if let range = line.range(of: "Output ready at ") {
-                let path = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                DispatchQueue.main.async {
-                    if self.lastVideoPath == nil { self.lastVideoPath = path }
+                let p = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if lastVideoPath == nil { lastVideoPath = p }
+            }
+        }
+    }
+
+    func revealLastVideo() {
+        guard let p = lastVideoPath else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)])
+    }
+
+    func playLastVideo() {
+        guard let p = lastVideoPath else { return }
+        NSWorkspace.shared.open(URL(fileURLWithPath: p))
+    }
+
+    func addQueueTopic() {
+        let t = newQueueTopic.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = self.runHelper(args: ["\(self.projectDir)/topic.py", "--add", t])
+            DispatchQueue.main.async {
+                if res.exitCode == 0 {
+                    self.newQueueTopic = ""
+                    self.refreshStatus()
+                } else {
+                    self.settingsNotice = res.output
                 }
             }
         }
     }
 
-    @objc private func stopRun() {
-        if let proc = runningProcess, proc.isRunning {
-            proc.terminate()
-            appendLog("\n[Stopped by user]\n")
+    func removeQueueItem(at index: Int) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = self.runHelper(args: ["-m", "core.settings_helper", "queue-remove", "--index", "\(index)"])
+            if res.exitCode == 0, let data = res.output.data(using: .utf8),
+               let parsed = try? JSONDecoder().decode(AppStatus.self, from: data) {
+                DispatchQueue.main.async { self.applyStatus(parsed) }
+            }
         }
     }
 
-    @objc private func revealVideo() {
-        if let path = lastVideoPath {
-            let url = URL(fileURLWithPath: path)
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+    func chooseClientSecretFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Select Google OAuth client_secret.json"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            selectedClientSecretPath = url.path
         }
     }
 
-    @objc private func openProjectFolder() {
-        NSWorkspace.shared.open(URL(fileURLWithPath: projectDir))
+    func chooseProjectFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Select youtuber project folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        if panel.runModal() == .OK, let url = panel.url {
+            UserDefaults.standard.set(url.path, forKey: "ShortsProjectDir")
+            projectDir = url.path
+            refreshStatus()
+        }
+    }
+
+    func saveCredentials() {
+        settingsNotice = "Saving credentials..."
+        let gKey = geminiKeyInput
+        let yKey = youtubeApiKeyInput
+        let csPath = selectedClientSecretPath
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            var args = ["-m", "core.settings_helper", "save-creds"]
+            if !gKey.isEmpty { args.append(contentsOf: ["--gemini-key", gKey]) }
+            if !yKey.isEmpty { args.append(contentsOf: ["--youtube-key", yKey]) }
+            if !csPath.isEmpty { args.append(contentsOf: ["--client-secret", csPath]) }
+
+            let res = self.runHelper(args: args)
+            DispatchQueue.main.async {
+                if res.exitCode == 0, let data = res.output.data(using: .utf8),
+                   let parsed = try? JSONDecoder().decode(AppStatus.self, from: data) {
+                    self.applyStatus(parsed)
+                    self.geminiKeyInput = ""
+                    self.youtubeApiKeyInput = ""
+                    self.selectedClientSecretPath = ""
+                    self.settingsNotice = "Credentials saved safely."
+                } else {
+                    self.settingsNotice = "Error: \(res.output)"
+                }
+            }
+        }
+    }
+
+    func connectYouTubeOAuth() {
+        settingsNotice = "Opening browser for YouTube OAuth sign-in..."
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = self.runHelper(args: ["\(self.projectDir)/upload.py", "--auth-only"])
+            DispatchQueue.main.async {
+                if res.exitCode == 0 {
+                    self.settingsNotice = "YouTube OAuth connected!"
+                    self.refreshStatus()
+                } else {
+                    self.settingsNotice = "OAuth failed: \(res.output)"
+                }
+            }
+        }
+    }
+
+    func savePreferences() {
+        settingsNotice = "Saving preferences..."
+        let pm = publishMode
+        let vc = voiceName
+        let repo = githubRepo
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = self.runHelper(args: [
+                "-m", "core.settings_helper", "save-prefs",
+                "--publish-mode", pm,
+                "--voice", vc,
+                "--github-repo", repo
+            ])
+            DispatchQueue.main.async {
+                if res.exitCode == 0, let data = res.output.data(using: .utf8),
+                   let parsed = try? JSONDecoder().decode(AppStatus.self, from: data) {
+                    self.applyStatus(parsed)
+                    self.settingsNotice = "Preferences saved to config.yaml."
+                } else {
+                    self.settingsNotice = "Error saving prefs: \(res.output)"
+                }
+            }
+        }
+    }
+
+    func checkForUpdates() {
+        let repo = githubRepo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !repo.isEmpty, let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else {
+            updateStatus = "Set GitHub repo (owner/repo) first."
+            return
+        }
+        isCheckingUpdate = true
+        updateStatus = "Checking GitHub Releases..."
+        latestDmgUrl = ""
+
+        var req = URLRequest(url: url)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("ShortsCreator/\(appVersion)", forHTTPHeaderField: "User-Agent")
+
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            DispatchQueue.main.async {
+                self.isCheckingUpdate = false
+                if let err = err {
+                    self.updateStatus = "Check failed: \(err.localizedDescription)"
+                    return
+                }
+                if let http = resp as? HTTPURLResponse, http.statusCode == 404 {
+                    self.updateStatus = "No GitHub releases published yet for \(repo)."
+                    return
+                }
+                guard let data = data,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = json["tag_name"] as? String else {
+                    self.updateStatus = "Could not parse GitHub release response."
+                    return
+                }
+                self.latestReleaseTag = tag
+                self.latestReleaseNotes = (json["body"] as? String) ?? ""
+                if let assets = json["assets"] as? [[String: Any]] {
+                    for a in assets {
+                        if let name = a["name"] as? String, name.lowercased().hasSuffix(".dmg"),
+                           let dl = a["browser_download_url"] as? String {
+                            self.latestDmgUrl = dl
+                            break
+                        }
+                    }
+                }
+                let cleanTag = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+                if self.isVersionNewer(cleanTag, than: self.appVersion) {
+                    self.updateStatus = "New version available: \(tag) (current: v\(self.appVersion))"
+                } else {
+                    self.updateStatus = "You're up to date (latest: \(tag))"
+                }
+            }
+        }.resume()
+    }
+
+    func downloadAndOpenDmg() {
+        guard let url = URL(string: latestDmgUrl) else { return }
+        isDownloadingUpdate = true
+        updateStatus = "Downloading \(latestReleaseTag) DMG..."
+
+        URLSession.shared.downloadTask(with: url) { tempUrl, _, err in
+            DispatchQueue.main.async {
+                self.isDownloadingUpdate = false
+                if let err = err {
+                    self.updateStatus = "Download failed: \(err.localizedDescription)"
+                    return
+                }
+                guard let tempUrl = tempUrl else { return }
+                let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+                let dest = downloads.appendingPathComponent("ShortsCreator-\(self.latestReleaseTag).dmg")
+                try? FileManager.default.removeItem(at: dest)
+                do {
+                    try FileManager.default.moveItem(at: tempUrl, to: dest)
+                    self.updateStatus = "Downloaded to \(dest.lastPathComponent) — opening installer..."
+                    NSWorkspace.shared.open(dest)
+                } catch {
+                    self.updateStatus = "Save error: \(error.localizedDescription)"
+                }
+            }
+        }.resume()
+    }
+
+    private func isVersionNewer(_ remote: String, than local: String) -> Bool {
+        let r = remote.split(separator: ".").compactMap { Int($0) }
+        let l = local.split(separator: ".").compactMap { Int($0) }
+        for i in 0..<max(r.count, l.count) {
+            let rv = i < r.count ? r[i] : 0
+            let lv = i < l.count ? l[i] : 0
+            if rv != lv { return rv > lv }
+        }
+        return false
+    }
+}
+
+struct StatusPill: View {
+    let title: String
+    let ok: Bool
+    let accent: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(ok ? Color.green : accent)
+                .frame(width: 8, height: 8)
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.white.opacity(0.92))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.12))
+        .clipShape(Capsule())
+    }
+}
+
+struct ContentView: View {
+    @ObservedObject var vm: StudioViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerView
+            Divider()
+            Group {
+                switch vm.activeTab {
+                case .create:
+                    createTab
+                case .queue:
+                    queueTab
+                case .settings:
+                    settingsTab
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(NSColor.windowBackgroundColor))
+        }
+        .frame(minWidth: 820, minHeight: 660)
+    }
+
+    private var headerView: some View {
+        VStack(spacing: 14) {
+            HStack {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(LinearGradient(colors: [Color(red: 0.05, green: 0.58, blue: 0.53), Color(red: 0.14, green: 0.39, blue: 0.92)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 42, height: 42)
+                        Image(systemName: "film.stack.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text("Shorts Studio")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(.white)
+                            Text("v\(vm.appVersion)")
+                                .font(.system(size: 11, weight: .bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.white.opacity(0.18))
+                                .foregroundColor(.white)
+                                .clipShape(Capsule())
+                        }
+                        Text("2D Cartoon Business & History Shorts Generator")
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.75))
+                    }
+                }
+
+                Spacer()
+
+                HStack(spacing: 8) {
+                    StatusPill(title: vm.geminiSet ? "Gemini Ready" : "Gemini Missing", ok: vm.geminiSet, accent: .orange)
+                    StatusPill(
+                        title: vm.tokenExists ? "YouTube Connected" : (vm.clientSecretExists ? "YouTube Needs Sign-In" : "Desktop Only"),
+                        ok: vm.tokenExists,
+                        accent: vm.clientSecretExists ? .yellow : .gray
+                    )
+                }
+            }
+
+            HStack(spacing: 8) {
+                ForEach(StudioTab.allCases, id: \.self) { tab in
+                    Button(action: { vm.activeTab = tab }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: iconForTab(tab))
+                            Text(tab.rawValue)
+                                .font(.system(size: 12.5, weight: .semibold))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(vm.activeTab == tab ? Color.white : Color.white.opacity(0.10))
+                        .foregroundColor(vm.activeTab == tab ? Color(red: 0.06, green: 0.09, blue: 0.16) : .white)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+        }
+        .padding(18)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.06, green: 0.09, blue: 0.16), Color(red: 0.12, green: 0.23, blue: 0.54)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+    }
+
+    private func iconForTab(_ t: StudioTab) -> String {
+        switch t {
+        case .create: return "sparkles"
+        case .queue: return "tray.full.fill"
+        case .settings: return "gearshape.2.fill"
+        }
+    }
+
+    private var createTab: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                // Mode selection cards
+                HStack(spacing: 12) {
+                    modeCard(
+                        selected: vm.useCustomTopic,
+                        icon: "pencil.and.outline",
+                        title: "Custom Topic",
+                        subtitle: "Create a Short about any topic you type below",
+                        color: .blue
+                    ) { vm.useCustomTopic = true }
+
+                    modeCard(
+                        selected: !vm.useCustomTopic,
+                        icon: "wand.and.stars",
+                        title: "Wildcard / Queue",
+                        subtitle: vm.queuedTopics.isEmpty ? "Auto-picks a safe trending wildcard topic" : "Next queued topic (\(vm.queuedTopics.count) waiting)",
+                        color: .purple
+                    ) { vm.useCustomTopic = false }
+                }
+
+                // Topic Input Card
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(vm.useCustomTopic ? "Topic Prompt" : "Wildcard Mode Active (optional fallback)")
+                        .font(.system(size: 13, weight: .semibold))
+
+                    HStack(spacing: 10) {
+                        TextField("e.g. How UPI transformed digital payments in India", text: $vm.topicText)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 13.5))
+                            .disabled(!vm.useCustomTopic || vm.isRunning)
+                        Button("Queue It") {
+                            vm.newQueueTopic = vm.topicText
+                            vm.addQueueTopic()
+                            vm.topicText = ""
+                        }
+                        .disabled(vm.topicText.trimmingCharacters(in: .whitespaces).isEmpty || vm.isRunning)
+                    }
+
+                    if vm.useCustomTopic {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(vm.samplePrompts, id: \.self) { p in
+                                    Button(action: { vm.topicText = p }) {
+                                        Text(p)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(Color.accentColor.opacity(0.12))
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Color(NSColor.controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                // Options & CTA row
+                HStack(spacing: 14) {
+                    Toggle("Save MP4 to Desktop", isOn: $vm.saveToDesktop)
+                    Toggle("Upload to YouTube", isOn: $vm.uploadToYouTube)
+                        .disabled(!vm.tokenExists)
+                    Spacer()
+
+                    if vm.isRunning {
+                        Button(action: { vm.stopRun() }) {
+                            Label("Stop", systemImage: "stop.fill")
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                        }
+                        .tint(.red)
+                    } else {
+                        Button(action: { vm.startCreate(forceWildcard: true) }) {
+                            Label("Trending Wildcard", systemImage: "flame.fill")
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                        }
+                        Button(action: { vm.startCreate(forceWildcard: false) }) {
+                            Label("Create Short", systemImage: "play.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 7)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+
+                // Live Stepper
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        if vm.isRunning {
+                            ProgressView().scaleEffect(0.65)
+                        }
+                        Text(vm.statusMessage)
+                            .font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        if let _ = vm.lastVideoPath {
+                            Button("Reveal in Finder") { vm.revealLastVideo() }
+                            Button("Play Video") { vm.playLastVideo() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        ForEach(PipelineStage.allCases.filter { $0 != .idle && $0 != .done }, id: \.self) { st in
+                            let reached = vm.stage.rawValue > st.rawValue || vm.stage == .done
+                            let current = vm.stage == st && vm.isRunning
+                            HStack(spacing: 4) {
+                                Image(systemName: reached ? "checkmark.circle.fill" : (current ? "arrow.triangle.2.circlepath" : "circle"))
+                                    .font(.system(size: 11))
+                                Text(st.title)
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity)
+                            .background(reached ? Color.green.opacity(0.18) : (current ? Color.blue.opacity(0.20) : Color.gray.opacity(0.12)))
+                            .foregroundColor(reached ? .green : (current ? .blue : .secondary))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Color(NSColor.controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                // Live Log
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Live Pipeline Console")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    ScrollView {
+                        Text(vm.logText.isEmpty ? "Logs will appear here when you start a run..." : vm.logText)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundColor(Color(white: 0.90))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(10)
+                    }
+                    .frame(minHeight: 170, maxHeight: 240)
+                    .background(Color(red: 0.06, green: 0.08, blue: 0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func modeCard(selected: Bool, icon: String, title: String, subtitle: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(selected ? color : .secondary)
+                    .frame(width: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .bold))
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(color)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(selected ? color.opacity(0.10) : Color(NSColor.controlBackgroundColor))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(selected ? color : Color.gray.opacity(0.25), lineWidth: selected ? 2 : 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var queueTab: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Topic Queue (topics.txt)")
+                    .font(.system(size: 16, weight: .bold))
+                Spacer()
+                Button("Refresh") { vm.refreshStatus() }
+                Button("Open topics.txt") {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: "\(vm.projectDir)/topics.txt"))
+                }
+            }
+
+            Text("When you run Wildcard / Queue, the top topic here runs first. When empty, trending wildcard topics are used automatically.")
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+
+            HStack {
+                TextField("Add a topic to queue...", text: $vm.newQueueTopic)
+                    .textFieldStyle(.roundedBorder)
+                Button("Add Topic") { vm.addQueueTopic() }
+                    .buttonStyle(.borderedProminent)
+            }
+
+            if vm.queuedTopics.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "tray")
+                        .font(.system(size: 30))
+                        .foregroundColor(.secondary)
+                    Text("Queue is empty — next Wildcard run will pick a trending topic automatically.")
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach(Array(vm.queuedTopics.enumerated()), id: \.offset) { idx, item in
+                        HStack {
+                            Text("\(idx + 1).")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.secondary)
+                            Text(item)
+                                .font(.system(size: 13))
+                            Spacer()
+                            Button(action: { vm.removeQueueItem(at: idx) }) {
+                                Image(systemName: "trash")
+                                    .foregroundColor(.red)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .padding(20)
+    }
+
+    private var settingsTab: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if !vm.settingsNotice.isEmpty {
+                    Text(vm.settingsNotice)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.blue.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                // Credentials Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("API Keys & YouTube OAuth Credentials", systemImage: "key.fill")
+                        .font(.system(size: 15, weight: .bold))
+
+                    HStack {
+                        Text("Gemini API Key:")
+                            .frame(width: 170, alignment: .leading)
+                        SecureField(vm.geminiSet ? "Saved in .env (enter new key to replace)" : "Paste GEMINI_API_KEY", text: $vm.geminiKeyInput)
+                            .textFieldStyle(.roundedBorder)
+                        Image(systemName: vm.geminiSet ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundColor(vm.geminiSet ? .green : .orange)
+                    }
+
+                    HStack {
+                        Text("YouTube API Key (opt.):")
+                            .frame(width: 170, alignment: .leading)
+                        SecureField(vm.youtubeApiSet ? "Saved in .env (enter new key to replace)" : "Optional YOUTUBE_API_KEY", text: $vm.youtubeApiKeyInput)
+                            .textFieldStyle(.roundedBorder)
+                        Image(systemName: vm.youtubeApiSet ? "checkmark.circle.fill" : "circle")
+                            .foregroundColor(vm.youtubeApiSet ? .green : .secondary)
+                    }
+
+                    HStack {
+                        Text("YouTube OAuth JSON:")
+                            .frame(width: 170, alignment: .leading)
+                        Text(vm.selectedClientSecretPath.isEmpty ? (vm.clientSecretExists ? "client_secret.json installed" : "Not added yet") : URL(fileURLWithPath: vm.selectedClientSecretPath).lastPathComponent)
+                            .font(.system(size: 12))
+                            .foregroundColor(vm.clientSecretExists || !vm.selectedClientSecretPath.isEmpty ? .primary : .secondary)
+                        Spacer()
+                        Button("Choose client_secret.json...") { vm.chooseClientSecretFile() }
+                    }
+
+                    HStack(spacing: 12) {
+                        Button("Save Credentials") { vm.saveCredentials() }
+                            .buttonStyle(.borderedProminent)
+
+                        Button(vm.tokenExists ? "Reconnect YouTube OAuth" : "Connect YouTube Account") {
+                            vm.connectYouTubeOAuth()
+                        }
+                        .disabled(!vm.clientSecretExists && vm.selectedClientSecretPath.isEmpty)
+
+                        Spacer()
+                        Text(vm.tokenExists ? "OAuth token.json active" : "OAuth not signed in")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(vm.tokenExists ? .green : .secondary)
+                    }
+                }
+                .padding(14)
+                .background(Color(NSColor.controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                // Preferences Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Pipeline Preferences", systemImage: "slider.horizontal.3")
+                        .font(.system(size: 15, weight: .bold))
+
+                    HStack {
+                        Text("Project Folder:")
+                            .frame(width: 170, alignment: .leading)
+                        Text(vm.projectDir)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Button("Change...") { vm.chooseProjectFolder() }
+                    }
+
+                    HStack {
+                        Text("Kokoro Voice:")
+                            .frame(width: 170, alignment: .leading)
+                        Picker("", selection: $vm.voiceName) {
+                            ForEach(vm.availableVoices, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 200)
+                        Spacer()
+                    }
+
+                    HStack {
+                        Text("Publish Mode:")
+                            .frame(width: 170, alignment: .leading)
+                        Picker("", selection: $vm.publishMode) {
+                            ForEach(vm.publishModes, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 200)
+                        Text("(First \(vm.forcePrivateUntil) uploads stay private; completed: \(vm.completedUploads))")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                    }
+
+                    Button("Save Preferences") { vm.savePreferences() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(14)
+                .background(Color(NSColor.controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                // GitHub Releases & Updates Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("GitHub Releases & App Updates", systemImage: "arrow.down.circle.fill")
+                        .font(.system(size: 15, weight: .bold))
+
+                    HStack {
+                        Text("GitHub Repo:")
+                            .frame(width: 170, alignment: .leading)
+                        TextField("owner/repo", text: $vm.githubRepo)
+                            .textFieldStyle(.roundedBorder)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button(vm.isCheckingUpdate ? "Checking..." : "Check for Updates") {
+                            vm.checkForUpdates()
+                        }
+                        .disabled(vm.isCheckingUpdate)
+
+                        if !vm.latestDmgUrl.isEmpty {
+                            Button(vm.isDownloadingUpdate ? "Downloading..." : "Download & Open \(vm.latestReleaseTag) DMG") {
+                                vm.downloadAndOpenDmg()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(vm.isDownloadingUpdate)
+                        }
+
+                        Spacer()
+                        Text(vm.updateStatus)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+
+                    if !vm.latestReleaseNotes.isEmpty {
+                        Text(vm.latestReleaseNotes)
+                            .font(.system(size: 11.5))
+                            .foregroundColor(.secondary)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.black.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+                .padding(14)
+                .background(Color(NSColor.controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .padding(20)
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var window: NSWindow!
+    let vm = StudioViewModel()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMenu()
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 880, height: 700),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Shorts Studio"
+        window.center()
+        window.contentView = NSHostingView(rootView: ContentView(vm: vm))
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return true
+    }
+
+    private func setupMenu() {
+        let mainMenu = NSMenu()
+        let appItem = NSMenuItem()
+        mainMenu.addItem(appItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Quit Shorts Studio", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+
+        let editItem = NSMenuItem()
+        mainMenu.addItem(editItem)
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+
+        NSApp.mainMenu = mainMenu
     }
 }
 

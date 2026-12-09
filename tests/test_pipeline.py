@@ -10,8 +10,9 @@ import pytest
 from core.assets import ensure_asset_kit
 from core.config import load_config
 from core.quota import QuotaExceededError, QuotaTracker
+from core.settings_helper import save_credentials
 from meta import _fit_short_title
-from run import _already_ran_today, _mark_ran_today, pipeline_lock
+from run import _already_ran_today, _mark_ran_today, _safe_video_stem, _unique_dest_path, pipeline_lock
 from topic import _is_blocked, _normalize_topic, add_queued_topic, list_queued_topics, mark_queued_topic_done, select_topic
 from upload import get_effective_privacy
 from verify import VerificationError, verify_script
@@ -138,3 +139,20 @@ def test_topic_queue_priority_and_completion(tmp_path: Path) -> None:
 
     picked2 = select_topic(cfg, record_history=False)
     assert picked2["topic"] == "History of ISRO"
+
+
+def test_safe_video_filename_from_title(tmp_path: Path) -> None:
+    stem = _safe_video_stem("How UPI/QR: Built India's Future? #Shorts", fallback="short_1")
+    assert stem == "How UPI QR Built India's Future"
+    p1 = _unique_dest_path(tmp_path, stem)
+    assert p1.name == "How UPI QR Built India's Future.mp4"
+    p1.write_bytes(b"x")
+    p2 = _unique_dest_path(tmp_path, stem)
+    assert p2.name == "How UPI QR Built India's Future (2).mp4"
+
+
+def test_settings_helper_rejects_invalid_oauth_json(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text('{"foo": "bar"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="installed"):
+        save_credentials(client_secret_src=str(bad))

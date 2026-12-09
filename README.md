@@ -82,14 +82,23 @@ Local voice (`models/kokoro/`) and Whisper (`base.en`) weights are downloaded au
 
 ---
 
-## Desktop App (`ShortsCreator.dmg`)
+## Desktop App (`ShortsCreator.dmg`) & GitHub Releases
 
-You can launch the native macOS desktop app **Shorts Creator** (`ShortsCreator.dmg` on your Desktop or in `dist/ShortsCreator.dmg`) without opening Terminal:
+You can launch the native macOS desktop app **Shorts Studio** (`ShortsCreator.dmg` on your Desktop or in `dist/ShortsCreator.dmg`) without opening Terminal:
 
-- **Custom Topic**: Enter a topic and click **Create Video**.
-- **Wildcard (Trending / Queue)**: Click **Run Trending Wildcard Now** (or leave Custom Topic blank / select Wildcard) to pull from `topics.txt` or auto-pick a trending topic.
-- **Queue management**: Use **Add to Queue** / **Show Queue** inside the app.
-- **Rebuild `.dmg`** anytime after edits:
+- **Create tab**: Choose **Custom Topic** or **Wildcard / Queue**, watch live pipeline step progress, and open/reveal finished MP4s (named after the Short's title).
+- **Queue tab**: Add or remove queued topics in `topics.txt`.
+- **Settings & Updates tab**:
+  - Save `GEMINI_API_KEY`, optional `YOUTUBE_API_KEY`, pick `client_secret.json`, and click **Connect YouTube Account** for one-time OAuth sign-in.
+  - Choose Kokoro voice, `publish_mode`, and check **GitHub Releases** (`Check for Updates` → `Download & Open DMG`).
+- **Automatic GitHub Releases on push to `main`** (`.github/workflows/release.yml`):
+  Every push to `main` automatically runs tests, builds `ShortsCreator.dmg` (`v1.1.<run_number>`), verifies it, and publishes a GitHub Release so **Check for Updates** in the app can download it with one click:
+  ```bash
+  git add .
+  git commit -m "Update Shorts Studio"
+  git push origin main
+  ```
+- **Rebuild `.dmg` locally**:
   ```bash
   ./scripts/build_dmg.sh
   ```

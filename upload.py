@@ -155,12 +155,20 @@ def upload_short(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Upload a rendered Short MP4 to YouTube.")
-    parser.add_argument("--video", type=str, required=True, help="Path to MP4 file")
-    parser.add_argument("--meta", type=str, required=True, help="Path to meta.json")
+    parser.add_argument("--video", type=str, required=False, help="Path to MP4 file")
+    parser.add_argument("--meta", type=str, required=False, help="Path to meta.json")
     parser.add_argument("--out", type=str, default=None, help="Optional upload_result.json path")
+    parser.add_argument("--auth-only", action="store_true", help="Run OAuth sign-in and save token.json only")
     args = parser.parse_args()
 
     cfg = load_config()
+    if args.auth_only:
+        get_authenticated_youtube_service(cfg)
+        print("YouTube OAuth connected and token.json saved.")
+        return
+
+    if not args.video or not args.meta:
+        raise ValueError("Both --video and --meta are required unless --auth-only is set.")
     meta_data = read_json(args.meta)
     if not meta_data:
         raise FileNotFoundError(f"Metadata JSON not found: {args.meta}")
