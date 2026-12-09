@@ -20,6 +20,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 )
+WIKI_USER_AGENT = "ShortsResearchBot/1.0 (https://github.com/local/shorts-pipeline; research)"
 
 BLOCKED_DOMAINS = {
     "youtube.com",
@@ -68,13 +69,14 @@ def _simplify_query(topic: str) -> str:
     return " ".join(tokens) or topic
 
 
-def _search_wikipedia(topic: str, limit: int = 4, anchor_query: str | None = None) -> list[dict[str, str]]:
+def _search_wikipedia(topic: str, limit: int = 4, anchor_query: str | None = None, logger=None) -> list[dict[str, str]]:
     """Search Wikipedia API (opensearch + relevance search) and return matching encyclopedic articles."""
     results: list[dict[str, str]] = []
     seen_titles: set[str] = set()
     simplified = _simplify_query(topic)
-    queries = [q for q in [anchor_query, simplified, topic] if q]
-    key_terms = {t.lower() for t in re.findall(r"[A-Za-z0-9]{3,}", anchor_query or simplified)}
+    simplified_anchor = _simplify_query(anchor_query) if anchor_query else None
+    queries = list(dict.fromkeys(q for q in [simplified_anchor, simplified, anchor_query, topic] if q))
+    key_terms = {t.lower() for t in re.findall(r"[A-Za-z0-9]{3,}", simplified_anchor or simplified)}
 
     # 1. Try Wikipedia opensearch (matches article titles cleanly!)
     for q in queries:
@@ -82,7 +84,7 @@ def _search_wikipedia(topic: str, limit: int = 4, anchor_query: str | None = Non
             r = requests.get(
                 "https://en.wikipedia.org/w/api.php",
                 params={"action": "opensearch", "search": q, "limit": 5, "format": "json"},
-                headers={"User-Agent": USER_AGENT},
+                headers={"User-Agent": WIKI_USER_AGENT},
                 timeout=10,
             )
             r.raise_for_status()
@@ -97,7 +99,9 @@ def _search_wikipedia(topic: str, limit: int = 4, anchor_query: str | None = Non
                 results.append({"title": title, "url": url})
                 if len(results) >= limit:
                     return results
-        except Exception:
+        except Exception as exc:
+            if logger:
+                logger.warning("Wikipedia opensearch error for '%s': %s", q, exc)
             continue
 
     # 2. Fallback to fulltext search, verifying title/snippet relevance to key_terms
@@ -112,7 +116,7 @@ def _search_wikipedia(topic: str, limit: int = 4, anchor_query: str | None = Non
                     "srlimit": 8,
                     "format": "json",
                 },
-                headers={"User-Agent": USER_AGENT},
+                headers={"User-Agent": WIKI_USER_AGENT},
                 timeout=12,
             )
             r.raise_for_status()
@@ -129,7 +133,9 @@ def _search_wikipedia(topic: str, limit: int = 4, anchor_query: str | None = Non
                 results.append({"title": title, "url": f"https://en.wikipedia.org/wiki/{slug}"})
                 if len(results) >= limit:
                     return results
-        except Exception:
+        except Exception as exc:
+            if logger:
+                logger.warning("Wikipedia search error for '%s': %s", q, exc)
             continue
     return results
 
@@ -147,7 +153,7 @@ def _search_wikipedia_extlinks(wiki_title: str, limit: int = 12) -> list[dict[st
                 "ellimit": 50,
                 "format": "json",
             },
-            headers={"User-Agent": USER_AGENT},
+            headers={"User-Agent": WIKI_USER_AGENT},
             timeout=12,
         )
         r.raise_for_status()
@@ -246,7 +252,7 @@ def _fetch_article_text(url: str, timeout_sec: int = 15, max_chars: int = 6000) 
                 "titles": unquote(title).replace("_", " "),
                 "format": "json",
             },
-            headers={"User-Agent": USER_AGENT},
+            headers={"User-Agent": WIKI_USER_AGENT},
             timeout=timeout_sec,
         )
         api_r.raise_for_status()
@@ -288,17 +294,17 @@ def gather_research(
     timeout_sec = int(rcfg.get("fetch_timeout_sec", 15))
     max_chars = int(rcfg.get("max_chars_per_source", 6000))
 
-    search_q = anchor_query or _simplify_query(topic)
-    wiki_hits = _search_wikipedia(topic, limit=3, anchor_query=anchor_query)
+    search_q = _simplify_query(anchor_query or topic)
+    wiki_hits = _search_wikipedia(topic, limit=3, anchor_query=anchor_query, logger=log)
     candidates: list[dict[str, Any]] = list(wiki_hits)
 
     # Add Brave live search results and Wikipedia's vetted external citations
     candidates.extend(_search_brave_html(search_q, limit=12))
-    if wiki_hits:
-        candidates.extend(_search_wikipedia_extlinks(wiki_hits[0]["title"], limit=10))
-    candidates.extend(_search_openalex(search_q, limit=3))
+    for wh in wiki_hits[:2]:
+        candidates.extend(_search_wikipedia_extlinks(wh["title"], limit=10))
+    candidates.extend(_search_openalex(search_q, limit=4))
 
-    # Deduplicate by canonical URL, allowing max 2 Wikipedia articles & max 1 per non-wiki domain
+    # Deduplicate by canonical URL, allowing max 3 Wikipedia/DOI sources & max 1 per non-wiki domain
     unique: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
     domain_counts: dict[str, int] = {}
@@ -306,7 +312,7 @@ def gather_research(
         u = c["url"]
         canon = _canonical_url_key(u)
         dom = _domain_of(u)
-        cap = 2 if dom == "en.wikipedia.org" else 1
+        cap = 3 if dom in ("en.wikipedia.org", "doi.org") else 1
         if canon in seen_urls or domain_counts.get(dom, 0) >= cap:
             continue
         seen_urls.add(canon)

@@ -82,6 +82,20 @@ Local voice (`models/kokoro/`) and Whisper (`base.en`) weights are downloaded au
 
 ---
 
+## Desktop App (`ShortsCreator.dmg`)
+
+You can launch the native macOS desktop app **Shorts Creator** (`ShortsCreator.dmg` on your Desktop or in `dist/ShortsCreator.dmg`) without opening Terminal:
+
+- **Custom Topic**: Enter a topic and click **Create Video**.
+- **Wildcard (Trending / Queue)**: Click **Run Trending Wildcard Now** (or leave Custom Topic blank / select Wildcard) to pull from `topics.txt` or auto-pick a trending topic.
+- **Queue management**: Use **Add to Queue** / **Show Queue** inside the app.
+- **Rebuild `.dmg`** anytime after edits:
+  ```bash
+  ./scripts/build_dmg.sh
+  ```
+
+---
+
 ## Quick Terminal Commands (`./short`)
 
 You can run the entire pipeline easily from Terminal using `./short`:
