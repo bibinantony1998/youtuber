@@ -14,6 +14,7 @@ Usage:
   ./short schedule                 Turn on daily on-boot auto-generation to ~/Desktop
   ./short schedule-upload          Turn on daily on-boot auto-upload to YouTube (requires client_secret.json)
   ./short unschedule               Turn off daily auto-run
+  ./short loop                     Continuously run Wildcard & upload to YouTube (pauses on quota limit)
   ./short upload "Topic"           Make & upload a Short to YouTube (optional topic; uses queue/wildcard if omitted)
 EOF
   exit 0
@@ -35,6 +36,9 @@ case "${1:-}" in
     ;;
   unschedule)
     exec "$PY" "$ROOT_DIR/scripts/install_scheduler.py" --uninstall
+    ;;
+  loop)
+    exec "$PY" "$ROOT_DIR/run.py" --auto-loop --copy-to "$HOME/Desktop"
     ;;
   upload)
     shift

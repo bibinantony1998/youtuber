@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import random
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -19,8 +20,54 @@ from core.quota import QuotaTracker
 USER_AGENT = "ShortsResearchBot/1.0 (+https://example.org; local-automation)"
 
 
+STOPWORDS = {
+    "the", "and", "for", "with", "from", "that", "this", "how", "why", "what", "who",
+    "into", "about", "after", "before", "over", "under", "history", "story", "rise",
+    "fall", "india", "world", "modern", "new", "top", "best", "explained",
+}
+
+
 def _normalize_topic(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def _sig_tokens(text: str) -> set[str]:
+    return {t for t in _normalize_topic(text).split() if len(t) >= 3 and t not in STOPWORDS}
+
+
+def _is_too_similar(candidate: str, history: list[dict[str, Any]]) -> bool:
+    norm_c = _normalize_topic(candidate)
+    toks_c = _sig_tokens(candidate)
+    for h in history:
+        for past in (h.get("topic", ""), h.get("source_trend", "")):
+            if not past:
+                continue
+            if _normalize_topic(past) == norm_c:
+                return True
+            toks_p = _sig_tokens(past)
+            if toks_c and toks_p:
+                overlap = len(toks_c & toks_p)
+                if overlap >= 2 or (len(toks_c) == 1 and overlap == 1) or (len(toks_p) == 1 and overlap == 1):
+                    return True
+    return False
+
+
+def record_topic_history(cfg: dict[str, Any], chosen: dict[str, Any]) -> None:
+    """Persist a completed topic in history.json so it is never repeated."""
+    history_file = cfg["topic"].get("history_file", "data/history.json")
+    history: list[dict[str, Any]] = read_json(history_file, default=[]) or []
+    norm_new = _normalize_topic(chosen.get("topic", ""))
+    if any(_normalize_topic(h.get("topic", "")) == norm_new for h in history):
+        return
+    history.append(
+        {
+            "topic": chosen.get("topic", ""),
+            "source_trend": chosen.get("source_trend", ""),
+            "source": chosen.get("source", ""),
+            "at": datetime.now().isoformat(),
+        }
+    )
+    write_json(history_file, history)
 
 
 def _is_blocked(text: str, blocked_keywords: list[str]) -> bool:
@@ -256,6 +303,8 @@ def select_topic(
         norm = _normalize_topic(title)
         if not norm or norm in seen_norm or norm in local_seen:
             continue
+        if _is_too_similar(title, history):
+            continue
         if _is_blocked(f"{title} {c.get('context', '')}", blocked):
             continue
         local_seen.add(norm)
@@ -264,22 +313,32 @@ def select_topic(
     if not filtered:
         raise RuntimeError("No safe, non-repeated trending candidates found from free sources.")
 
-    log.info("Collected %d filtered candidates (from %d raw).", len(filtered), len(raw_candidates))
+    # Shuffle so wildcard picks varied fresh topics across runs instead of defaulting to rank #1
+    random.shuffle(filtered)
+    sample_pool = filtered[:35]
+    log.info("Collected %d filtered candidates (from %d raw); shuffled pool=%d.", len(filtered), len(raw_candidates), len(sample_pool))
 
-    # Ask LLM to pick the strongest business/history/science story topic and skip unsafe ones
+    recent_history = [h.get("topic", "") for h in history[-20:] if h.get("topic")]
+    avoid_block = ""
+    if recent_history:
+        avoid_block = "\nALREADY CREATED (DO NOT repeat or pick closely related subjects):\n- " + "\n- ".join(recent_history)
+
+    # Ask LLM to pick a fresh, varied business/history/science story topic
     llm = LLMClient(cfg, quota=quota)
     cand_lines = "\n".join(
         f"{i + 1}. [{c['source']}] {c['title']} — {c.get('context', '')[:120]}"
-        for i, c in enumerate(filtered[:40])
+        for i, c in enumerate(sample_pool)
     )
-    prompt = f"""You are selecting ONE topic for a 50-second calm animated business/history/science explainer Short.
-Candidates (trending in {region} / Wikipedia):
+    prompt = f"""You are selecting ONE fresh topic for a 50-second calm animated business/history/science explainer Short.
+Candidates (shuffled trending in {region} / Wikipedia):
 {cand_lines}
+{avoid_block}
 
 STRICT RULES:
 1. Prefer business, history, science, technology, inventions, economics, or notable public journeys.
 2. NEVER pick breaking tragedies, deaths, crime, politics/elections, medical claims, adult content, private individuals, or minors.
-3. Frame the chosen candidate as a clear, encyclopedic, factual story topic suitable for researching reputable public sources.
+3. NEVER pick anything already created above or overly similar to recent runs—aim for variety across domains.
+4. Frame the chosen candidate as a clear, encyclopedic, factual story topic suitable for researching reputable public sources.
 
 Return ONLY valid JSON:
 {{
@@ -290,11 +349,11 @@ Return ONLY valid JSON:
 }}"""
 
     choice = llm.generate_json(prompt)
-    idx = max(1, min(len(filtered[:40]), int(choice.get("index", 1)))) - 1
-    picked_raw = filtered[idx]
+    idx = max(1, min(len(sample_pool), int(choice.get("index", 1)))) - 1
+    picked_raw = sample_pool[idx]
     topic_text = str(choice.get("topic") or picked_raw["title"]).strip()
 
-    if _is_blocked(topic_text, blocked) or _normalize_topic(topic_text) in seen_norm:
+    if _is_blocked(topic_text, blocked) or _normalize_topic(topic_text) in seen_norm or _is_too_similar(topic_text, history):
         raise RuntimeError(f"Selected topic failed safety or repeat check: {topic_text}")
 
     chosen = {

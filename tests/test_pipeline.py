@@ -12,8 +12,8 @@ from core.config import load_config
 from core.quota import QuotaExceededError, QuotaTracker
 from core.settings_helper import save_credentials
 from meta import _fit_short_title
-from run import _already_ran_today, _mark_ran_today, _safe_video_stem, _unique_dest_path, pipeline_lock
-from topic import _is_blocked, _normalize_topic, add_queued_topic, list_queued_topics, mark_queued_topic_done, select_topic
+from run import _already_ran_today, _classify_quota_pause, _mark_ran_today, _safe_video_stem, _unique_dest_path, pipeline_lock
+from topic import _is_blocked, _is_too_similar, _normalize_topic, add_queued_topic, list_queued_topics, mark_queued_topic_done, record_topic_history, select_topic
 from upload import get_effective_privacy
 from verify import VerificationError, verify_script
 
@@ -156,3 +156,26 @@ def test_settings_helper_rejects_invalid_oauth_json(tmp_path: Path) -> None:
     bad.write_text('{"foo": "bar"}', encoding="utf-8")
     with pytest.raises(ValueError, match="installed"):
         save_credentials(client_secret_src=str(bad))
+
+
+def test_wildcard_duplicate_detection_and_history(tmp_path: Path) -> None:
+    cfg = load_config()
+    cfg["topic"]["history_file"] = str(tmp_path / "history.json")
+    record_topic_history(
+        cfg,
+        {"topic": "Meet the Nancy Grace Roman Space Telescope", "source_trend": "Nancy Grace Roman", "source": "wikipedia_top"},
+    )
+    from core.config import read_json
+    hist = read_json(cfg["topic"]["history_file"])
+    assert len(hist) == 1
+    assert _is_too_similar("Nancy Grace Roman Space Telescope mission", hist)
+    assert not _is_too_similar("How container shipping changed global trade", hist)
+
+
+def test_auto_loop_quota_pause_classification() -> None:
+    is_q, wait_s, _ = _classify_quota_pause("Daily LLM request limit reached (120/120). Stopping for today.")
+    assert is_q and wait_s >= 60
+    is_q2, wait_s2, _ = _classify_quota_pause("429 RESOURCE_EXHAUSTED: rate limit")
+    assert is_q2 and wait_s2 == 180
+    is_q3, _, _ = _classify_quota_pause("Research failed: only 1 source")
+    assert not is_q3

@@ -6,12 +6,13 @@ import argparse
 import fcntl
 import re
 import shutil
+import signal
 import socket
 import sys
 import time
 import traceback
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -23,7 +24,7 @@ from meta import generate_metadata
 from render import render_video
 from research import gather_research
 from script import generate_script
-from topic import mark_queued_topic_done, select_topic
+from topic import mark_queued_topic_done, record_topic_history, select_topic
 from upload import upload_short
 from verify import VerificationError, verify_script
 from voice import generate_narration
@@ -112,13 +113,28 @@ def run_pipeline(
     daily_once: bool = False,
     copy_to: str | None = None,
 ) -> int:
+    code, _ = _run_pipeline_with_reason(
+        dry_run=dry_run,
+        override_topic=override_topic,
+        daily_once=daily_once,
+        copy_to=copy_to,
+    )
+    return code
+
+
+def _run_pipeline_with_reason(
+    dry_run: bool = False,
+    override_topic: str | None = None,
+    daily_once: bool = False,
+    copy_to: str | None = None,
+) -> tuple[int, str]:
     """Execute stages 1-9 in order, logging everything and failing safely before upload."""
     cfg = load_config()
     daily_state_file = cfg["paths"].get("daily_state_file", "data/daily_schedule_state.json")
 
     if daily_once and _already_ran_today(daily_state_file):
         print(f"Daily run already completed for {date.today().isoformat()}; skipping.")
-        return 0
+        return 0, ""
 
     run_id = generate_run_id()
     log_path = resolve_path(cfg["paths"]["logs_dir"]) / f"{run_id}.log"
@@ -138,12 +154,12 @@ def run_pipeline(
 
     try:
         with pipeline_lock(lock_file):
-            # 1. Topic
+            # 1. Topic (defer recording history until render succeeds so failed runs don't lock out a topic)
             topic_info = _retry_transient(
                 lambda: select_topic(
                     cfg,
                     override_topic=override_topic,
-                    record_history=not dry_run,
+                    record_history=False,
                     logger=logger,
                 ),
                 "topic",
@@ -225,6 +241,9 @@ def run_pipeline(
                 shutil.copy2(video_path, dest_file)
                 logger.info("Copied rendered Short to %s", dest_file)
 
+            # Record completed topic in history.json for deduplication across both dry-run and upload runs
+            record_topic_history(cfg, topic_info)
+
             if topic_info.get("source") == "topic_queue":
                 mark_queued_topic_done(cfg, topic)
                 logger.info("Marked queued topic complete in topics.txt: %s", topic)
@@ -258,7 +277,7 @@ def run_pipeline(
 
             logger.info("Quota status at end: %s", quota.status())
             logger.info("=== Pipeline run completed successfully: %s ===", run_id)
-            return 0
+            return 0, ""
 
     except Exception as exc:
         err_msg = f"RUN FAILED [{run_id}]: {exc}"
@@ -266,7 +285,77 @@ def run_pipeline(
         logger.error(traceback.format_exc())
         send_notification(cfg, err_msg)
         print(err_msg, file=sys.stderr)
-        return 1
+        return 1, str(exc)
+
+
+def _seconds_until_next_day_reset() -> int:
+    now = datetime.now()
+    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=2, second=0, microsecond=0)
+    return max(60, int((tomorrow - now).total_seconds()))
+
+
+def _classify_quota_pause(err_text: str) -> tuple[bool, int, str]:
+    """Return (is_quota_error, wait_seconds, human_reason) for auto-loop recovery."""
+    low = err_text.lower()
+    if "daily llm request limit" in low or "daily youtube api quota limit" in low or "uploadlimitexceeded" in low or "quotaexceeded" in low:
+        return True, _seconds_until_next_day_reset(), "Daily quota exhausted"
+    if "429" in low or "resource_exhausted" in low or "quota" in low or "rate limit" in low or "503" in low or "unavailable" in low:
+        return True, 180, "API quota/rate limit reached"
+    return False, 0, ""
+
+
+def run_auto_loop(dry_run: bool = False, copy_to: str | None = None, cooldown_sec: int = 30) -> int:
+    """Continuously run Wildcard pipeline; pause and auto-resume when LLM or YouTube quota resets."""
+    stop_flag = False
+
+    def _handle_sig(signum, frame):
+        nonlocal stop_flag
+        stop_flag = True
+        print("\n[AUTO-LOOP] Stop requested. Exiting cleanly...", flush=True)
+
+    signal.signal(signal.SIGINT, _handle_sig)
+    signal.signal(signal.SIGTERM, _handle_sig)
+
+    def _sleep_interruptible(total_sec: int, label: str) -> None:
+        end_ts = time.monotonic() + total_sec
+        next_report = time.monotonic()
+        while not stop_flag and time.monotonic() < end_ts:
+            rem = int(max(0, end_ts - time.monotonic()))
+            if time.monotonic() >= next_report:
+                mins = rem // 60
+                secs = rem % 60
+                print(f"[AUTO-LOOP PAUSED] {label} — resuming in {mins}m {secs:02d}s...", flush=True)
+                next_report = time.monotonic() + 300  # heartbeat every 5 min
+            time.sleep(min(5, max(1, rem)))
+
+    cycle = 0
+    while not stop_flag:
+        cycle += 1
+        print(f"\n[AUTO-LOOP] Starting Wildcard Short #{cycle}...", flush=True)
+        code, err_text = _run_pipeline_with_reason(
+            dry_run=dry_run,
+            override_topic=None,
+            daily_once=False,
+            copy_to=copy_to,
+        )
+        if stop_flag:
+            break
+
+        if code == 0:
+            print(f"[AUTO-LOOP] Short #{cycle} completed! Cooling down {cooldown_sec}s before next run...", flush=True)
+            _sleep_interruptible(cooldown_sec, "Cooldown between Shorts")
+            continue
+
+        is_quota, wait_sec, reason = _classify_quota_pause(err_text)
+        if is_quota:
+            resume_at = (datetime.now() + timedelta(seconds=wait_sec)).strftime("%Y-%m-%d %H:%M")
+            _sleep_interruptible(wait_sec, f"{reason} (scheduled resume ~{resume_at})")
+        else:
+            print(f"[AUTO-LOOP] Non-quota error on cycle #{cycle}; retrying next wildcard topic in 20s...", flush=True)
+            _sleep_interruptible(20, "Waiting before next wildcard attempt")
+
+    print("[AUTO-LOOP] Stopped cleanly.", flush=True)
+    return 0
 
 
 def main() -> None:
@@ -274,8 +363,13 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Run everything except YouTube upload")
     parser.add_argument("--topic", type=str, default=None, help="Override trending topic with custom topic")
     parser.add_argument("--daily-once", action="store_true", help="Wait for network on boot and skip if today already succeeded")
+    parser.add_argument("--auto-loop", action="store_true", help="Continuously run Wildcard pipeline; pause on quota limit and resume automatically")
     parser.add_argument("--copy-to", type=str, default=None, help="Optional directory to copy the final MP4 into (e.g. ~/Desktop)")
     args = parser.parse_args()
+
+    if args.auto_loop:
+        sys.exit(run_auto_loop(dry_run=args.dry_run, copy_to=args.copy_to))
+
     sys.exit(run_pipeline(dry_run=args.dry_run, override_topic=args.topic, daily_once=args.daily_once, copy_to=args.copy_to))
 
 

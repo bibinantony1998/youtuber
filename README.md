@@ -35,8 +35,10 @@ An automated, local-first pipeline and native macOS desktop app (**Shorts Studio
 
 1. Download [`ShortsCreator.dmg`](https://github.com/bibinantony1998/youtuber/releases/latest/download/ShortsCreator.dmg) (or build locally with `./scripts/build_dmg.sh`) and drag **Shorts Creator** into **Applications**.
 2. **Create Tab**:
-   - Choose **Custom Topic** (or click an inspiration chip) or **Wildcard / Queue** (`topics.txt` → trending wildcard fallback).
-   - Watch the 5-step progress bar and live console, then click **Reveal in Finder** or **Play Video**.
+   - **Custom Topic**: Topic input is required (validated before launch); click **Create Short**.
+   - **Wildcard / Queue**: Pulls from `topics.txt` or shuffles non-repeating trending topics (skipping anything already recorded in `data/history.json`).
+   - **Continuous Auto-Pilot Loop**: Toggle on in Wildcard mode to continuously create and upload Shorts; automatically pauses when LLM/YouTube quota runs out and restarts when quota resets.
+   - Watch the **6-step live progress bar** (`Topic` → `Research` → `Script & Verify` → `Voice & Captions` → `Render MP4` → `YouTube Upload`) and click **Reveal in Finder**, **Play Video**, or **Open on YouTube**.
 3. **Queue Tab**:
    - View, add, and remove queued topics stored in `topics.txt`.
 4. **Settings & Updates Tab**:
@@ -63,6 +65,9 @@ From the project root:
 
 # Make & upload to YouTube (requires client_secret.json; first 20 uploads stay private)
 ./short upload "How container shipping reshaped global trade"
+
+# Continuous Auto-Pilot Wildcard loop (pauses automatically on quota limits & restarts on reset)
+./short loop
 
 # Optional daily on-boot macOS scheduler (not enabled unless you run this)
 ./short schedule

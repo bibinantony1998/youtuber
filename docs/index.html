@@ -154,13 +154,20 @@
       background: rgba(59, 130, 246, 0.14); color: #93c5fd;
       border: 1px solid rgba(59, 130, 246, 0.25); cursor: pointer;
     }
-    .stepper { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .stepper { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
     .step-pill {
       text-align: center; padding: 6px 4px; border-radius: 8px; font-size: 11px; font-weight: 600;
       background: rgba(148, 163, 184, 0.12); color: var(--muted);
     }
     .step-pill.active { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
     .step-pill.done { background: rgba(34, 197, 94, 0.20); color: #86efac; }
+    .error-msg { color: #f87171; font-size: 11.5px; font-weight: 600; }
+    .topic-input.invalid { border-color: #ef4444; }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      font-size: 12.5px; color: #e2e8f0;
+    }
+    .toggle-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
     .console-box {
       background: #060911; border: 1px solid var(--border); border-radius: 10px;
@@ -296,24 +303,44 @@
             <div class="mode-cards">
               <button class="mode-card active" id="mode-custom" onclick="setMode('custom')">
                 <strong>Custom Topic</strong>
-                <span>Create a Short about any topic you type</span>
+                <span>Topic required &mdash; create a Short on your subject</span>
               </button>
               <button class="mode-card" id="mode-wild" onclick="setMode('wildcard')">
                 <strong>Wildcard / Queue</strong>
-                <span>Pulls from topics.txt or trending wildcard</span>
+                <span>Random non-repeating trending topic or queue</span>
               </button>
             </div>
 
-            <div class="topic-input-row">
-              <input class="topic-input" id="demo-topic" value="How UPI transformed digital payments in India" />
-              <button class="btn btn-primary" onclick="runDemo()">Simulate Create</button>
+            <div id="custom-panel" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:12px;font-weight:600;">Topic (required)</span>
+                <span class="error-msg hidden" id="topic-err">Topic is required in Custom Topic mode.</span>
+              </div>
+              <div class="topic-input-row">
+                <input class="topic-input" id="demo-topic" value="How UPI transformed digital payments in India" oninput="clearErr()" />
+              </div>
+              <div class="chips">
+                <span class="chip" onclick="pickChip(this)">How UPI transformed digital payments in India</span>
+                <span class="chip" onclick="pickChip(this)">History of ISRO Mangalyaan mission</span>
+                <span class="chip" onclick="pickChip(this)">How container shipping reshaped global trade</span>
+                <span class="chip" onclick="pickChip(this)">How NVIDIA grew from gaming chips to AI</span>
+              </div>
             </div>
 
-            <div class="chips">
-              <span class="chip" onclick="pickChip(this)">How UPI transformed digital payments in India</span>
-              <span class="chip" onclick="pickChip(this)">History of ISRO Mangalyaan mission</span>
-              <span class="chip" onclick="pickChip(this)">How container shipping reshaped global trade</span>
-              <span class="chip" onclick="pickChip(this)">How NVIDIA grew from gaming chips to AI</span>
+            <div id="wildcard-panel" class="settings-row hidden">
+              <div>
+                <strong style="display:block;font-size:12.5px;">Continuous Auto-Pilot Loop</strong>
+                <span style="font-size:11.5px;color:var(--muted);">Creates &amp; uploads random non-repeating Shorts; auto-pauses on quota limit and restarts on reset.</span>
+              </div>
+              <input type="checkbox" id="demo-autoloop" onchange="updatePrimaryLabel()" />
+            </div>
+
+            <div class="toggle-row">
+              <div style="display:flex;gap:14px;flex-wrap:wrap;">
+                <label><input type="checkbox" id="demo-desktop" checked /> Save MP4 to Desktop</label>
+                <label><input type="checkbox" id="demo-yt" checked onchange="toggleUploadStep()" /> Upload to YouTube (private)</label>
+              </div>
+              <button class="btn btn-primary" id="demo-cta" onclick="runDemo()">Create Short</button>
             </div>
 
             <div class="stepper" id="demo-stepper">
@@ -322,13 +349,15 @@
               <div class="step-pill done">Script &amp; Verify</div>
               <div class="step-pill done">Voice &amp; Captions</div>
               <div class="step-pill done">Render MP4</div>
+              <div class="step-pill done" id="step-upload">YouTube Upload</div>
             </div>
 
             <div class="console-box" id="demo-console">[INFO] Selected topic: How UPI transformed digital payments in India
 [INFO] Research saved: 6 sources (Wikipedia, Business Today, BHIM UPI, Hindu BusinessLine) -> 14 facts
 [INFO] Verification PASSED (9 scenes verified against 6 sources)
 [INFO] Merged Kokoro narration: 53.59s | Whisper captions: 102 words -> 34 chunks
-[INFO] Render complete: 1080x1920 @ 30fps -> ~/Desktop/How UPI Revolutionized Digital Payments.mp4</div>
+[INFO] Render complete: 1080x1920 @ 30fps -> ~/Desktop/How UPI Revolutionized Digital Payments.mp4
+[INFO] Upload complete: https://youtube.com/shorts/h8IuXAASTQI (privacy=private)</div>
           </div>
 
           <!-- QUEUE TAB -->
@@ -421,6 +450,8 @@
   </footer>
 
   <script>
+    let currentMode = 'custom';
+
     function switchTab(id, btn) {
       document.querySelectorAll('.app-tab').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
@@ -429,34 +460,63 @@
       });
     }
     function setMode(m) {
+      currentMode = m;
       document.getElementById('mode-custom').classList.toggle('active', m === 'custom');
       document.getElementById('mode-wild').classList.toggle('active', m === 'wildcard');
-      const input = document.getElementById('demo-topic');
-      if (m === 'wildcard') {
-        input.value = 'Wildcard (pulls next topics.txt item or trending topic)';
-        input.disabled = true;
+      document.getElementById('custom-panel').classList.toggle('hidden', m !== 'custom');
+      document.getElementById('wildcard-panel').classList.toggle('hidden', m !== 'wildcard');
+      clearErr();
+      updatePrimaryLabel();
+    }
+    function updatePrimaryLabel() {
+      const btn = document.getElementById('demo-cta');
+      if (currentMode === 'custom') {
+        btn.textContent = 'Create Short';
       } else {
-        input.disabled = false;
-        input.value = 'How UPI transformed digital payments in India';
+        btn.textContent = document.getElementById('demo-autoloop').checked ? 'Start Auto-Pilot Loop' : 'Run Wildcard';
       }
+    }
+    function toggleUploadStep() {
+      const show = document.getElementById('demo-yt').checked;
+      document.getElementById('step-upload').classList.toggle('hidden', !show);
+      document.getElementById('demo-stepper').style.gridTemplateColumns = show ? 'repeat(6, 1fr)' : 'repeat(5, 1fr)';
+    }
+    function clearErr() {
+      document.getElementById('topic-err').classList.add('hidden');
+      document.getElementById('demo-topic').classList.remove('invalid');
     }
     function pickChip(el) {
       setMode('custom');
       document.getElementById('demo-topic').value = el.textContent.trim();
+      clearErr();
     }
     function runDemo() {
-      const topic = document.getElementById('demo-topic').value.trim() || 'Trending Wildcard';
-      const pills = Array.from(document.querySelectorAll('#demo-stepper .step-pill'));
+      const topicEl = document.getElementById('demo-topic');
+      const topic = topicEl.value.trim();
+      if (currentMode === 'custom' && !topic) {
+        document.getElementById('topic-err').classList.remove('hidden');
+        topicEl.classList.add('invalid');
+        return;
+      }
+      const ytOn = document.getElementById('demo-yt').checked;
+      const autoLoop = currentMode === 'wildcard' && document.getElementById('demo-autoloop').checked;
+      const pills = Array.from(document.querySelectorAll('#demo-stepper .step-pill')).filter(p => !p.classList.contains('hidden'));
       const box = document.getElementById('demo-console');
+      const label = currentMode === 'custom' ? topic : 'Random non-repeating trending topic (shuffled)';
       const msgs = [
-        `[INFO] Topic selected: ${topic}`,
+        `[INFO] Topic selected: ${label}`,
         `[INFO] Fetching 3+ reputable sources & distilling cited facts...`,
         `[INFO] Script generated (9 scenes) -> Second-pass verification PASSED`,
         `[INFO] Kokoro TTS synthesized (51.4s) + Whisper word timestamps ready`,
         `[INFO] Rendered 1080x1920 MP4 -> Saved to ~/Desktop!`
       ];
+      if (ytOn) {
+        msgs.push(autoLoop
+          ? `[INFO] Upload complete (private) -> [AUTO-LOOP] Cooldown 30s (auto-pauses on quota limit)`
+          : `[INFO] Upload complete: https://youtube.com/shorts/demo123 (privacy=private)`);
+      }
       pills.forEach(p => { p.classList.remove('done', 'active'); });
-      box.textContent = `[INFO] Starting pipeline...\n`;
+      box.textContent = autoLoop ? `[AUTO-LOOP] Starting Wildcard Short #1...\n` : `[INFO] Starting pipeline...\n`;
       let i = 0;
       const timer = setInterval(() => {
         if (i > 0) pills[i - 1].classList.replace('active', 'done');

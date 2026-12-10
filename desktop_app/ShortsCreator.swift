@@ -22,7 +22,8 @@ enum PipelineStage: Int, CaseIterable {
     case scriptVerify = 3
     case voiceCaptions = 4
     case render = 5
-    case done = 6
+    case upload = 6
+    case done = 7
 
     var title: String {
         switch self {
@@ -32,6 +33,7 @@ enum PipelineStage: Int, CaseIterable {
         case .scriptVerify: return "Script & Verify"
         case .voiceCaptions: return "Voice & Captions"
         case .render: return "Render MP4"
+        case .upload: return "YouTube Upload"
         case .done: return "Done"
         }
     }
@@ -47,14 +49,18 @@ final class StudioViewModel: ObservableObject {
     @Published var activeTab: StudioTab = .create
     @Published var useCustomTopic: Bool = true
     @Published var topicText: String = ""
+    @Published var topicValidationError: String = ""
+    @Published var continuousAutoPilot: Bool = false
     @Published var saveToDesktop: Bool = true
     @Published var uploadToYouTube: Bool = false
 
     @Published var isRunning: Bool = false
+    @Published var isPausedQuota: Bool = false
     @Published var stage: PipelineStage = .idle
     @Published var statusMessage: String = "Ready to create a Short"
     @Published var logText: String = ""
     @Published var lastVideoPath: String? = nil
+    @Published var lastYouTubeUrl: String? = nil
 
     // Queue
     @Published var queuedTopics: [String] = []
@@ -184,17 +190,26 @@ final class StudioViewModel: ObservableObject {
         }
     }
 
-    func startCreate(forceWildcard: Bool = false) {
+    func startCreate() {
         guard !isRunning else { return }
         guard FileManager.default.fileExists(atPath: pythonBin) else {
             statusMessage = "Python .venv missing — check project folder in Settings."
             return
         }
 
+        topicValidationError = ""
         let trimmed = topicText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveTopic: String? = (!forceWildcard && useCustomTopic && !trimmed.isEmpty) ? trimmed : nil
+
+        if useCustomTopic {
+            if trimmed.isEmpty {
+                topicValidationError = "Topic is required in Custom Topic mode."
+                return
+            }
+        }
 
         lastVideoPath = nil
+        lastYouTubeUrl = nil
+        isPausedQuota = false
         logText = ""
         stage = .topic
         isRunning = true
@@ -207,11 +222,14 @@ final class StudioViewModel: ObservableObject {
             let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop").path
             args.append(contentsOf: ["--copy-to", desktop])
         }
-        if let t = effectiveTopic {
-            args.append(contentsOf: ["--topic", t])
-            statusMessage = "Creating Short: \(t)"
+        if useCustomTopic {
+            args.append(contentsOf: ["--topic", trimmed])
+            statusMessage = "Creating Short: \(trimmed)"
+        } else if continuousAutoPilot {
+            args.append("--auto-loop")
+            statusMessage = "Auto-Pilot running continuously (Wildcard)..."
         } else {
-            statusMessage = queuedTopics.isEmpty ? "Picking a trending wildcard topic..." : "Running next topic from queue..."
+            statusMessage = queuedTopics.isEmpty ? "Picking a random trending wildcard topic..." : "Running next topic from queue..."
         }
 
         let proc = Process()
@@ -234,6 +252,9 @@ final class StudioViewModel: ObservableObject {
             if let chunk = String(data: data, encoding: .utf8) {
                 DispatchQueue.main.async {
                     self?.logText.append(chunk)
+                    if let count = self?.logText.count, count > 24000 {
+                        self?.logText = String(self?.logText.suffix(18000) ?? "")
+                    }
                     self?.parseProgress(chunk)
                 }
             }
@@ -244,12 +265,17 @@ final class StudioViewModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isRunning = false
+                self.isPausedQuota = false
                 if p.terminationStatus == 0 {
                     self.stage = .done
-                    self.statusMessage = "Video ready!"
+                    if let yt = self.lastYouTubeUrl {
+                        self.statusMessage = "Uploaded to YouTube (private): \(yt)"
+                    } else {
+                        self.statusMessage = "Video ready!"
+                    }
                     self.refreshStatus()
                 } else {
-                    self.statusMessage = "Failed or stopped (exit \(p.terminationStatus))"
+                    self.statusMessage = "Stopped or failed (exit \(p.terminationStatus))"
                 }
             }
         }
@@ -274,7 +300,15 @@ final class StudioViewModel: ObservableObject {
 
     private func parseProgress(_ chunk: String) {
         for line in chunk.components(separatedBy: .newlines) {
-            if line.contains("Selected topic:") {
+            if line.contains("[AUTO-LOOP] Starting Wildcard Short") {
+                isPausedQuota = false
+                stage = .topic
+                statusMessage = line.replacingOccurrences(of: "[AUTO-LOOP] ", with: "")
+            } else if line.contains("[AUTO-LOOP PAUSED]") {
+                isPausedQuota = true
+                statusMessage = line.replacingOccurrences(of: "[AUTO-LOOP PAUSED] ", with: "Paused: ")
+            } else if line.contains("Selected topic:") {
+                isPausedQuota = false
                 stage = .research
                 statusMessage = "Researching reputable sources..."
             } else if line.contains("Research saved:") {
@@ -286,6 +320,15 @@ final class StudioViewModel: ObservableObject {
             } else if line.contains("Rendering ") {
                 stage = .render
                 statusMessage = "Rendering 1080x1920 cartoon MP4..."
+            } else if line.contains("Uploading '") {
+                stage = .upload
+                statusMessage = "Uploading Short to YouTube (private)..."
+            } else if let range = line.range(of: "Upload complete: ") {
+                let rest = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let urlPart = rest.components(separatedBy: " ").first ?? rest
+                lastYouTubeUrl = urlPart
+                stage = .done
+                statusMessage = "Uploaded (private): \(urlPart)"
             } else if let range = line.range(of: "Copied rendered Short to ") {
                 lastVideoPath = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
             } else if let range = line.range(of: "Output ready at ") {
@@ -303,6 +346,11 @@ final class StudioViewModel: ObservableObject {
     func playLastVideo() {
         guard let p = lastVideoPath else { return }
         NSWorkspace.shared.open(URL(fileURLWithPath: p))
+    }
+
+    func openLastYouTube() {
+        guard let u = lastYouTubeUrl, let url = URL(string: u) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     func addQueueTopic() {
@@ -535,6 +583,28 @@ struct StatusPill: View {
 struct ContentView: View {
     @ObservedObject var vm: StudioViewModel
 
+    private var visibleStages: [PipelineStage] {
+        var list: [PipelineStage] = [.topic, .research, .scriptVerify, .voiceCaptions, .render]
+        if vm.uploadToYouTube {
+            list.append(.upload)
+        }
+        return list
+    }
+
+    private var primaryActionTitle: String {
+        if vm.useCustomTopic {
+            return "Create Short"
+        }
+        return vm.continuousAutoPilot ? "Start Auto-Pilot Loop" : "Run Wildcard"
+    }
+
+    private var primaryActionIcon: String {
+        if vm.useCustomTopic {
+            return "play.fill"
+        }
+        return vm.continuousAutoPilot ? "infinity" : "wand.and.stars"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             headerView
@@ -552,7 +622,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(NSColor.windowBackgroundColor))
         }
-        .frame(minWidth: 820, minHeight: 660)
+        .frame(minWidth: 840, minHeight: 680)
     }
 
     private var headerView: some View {
@@ -644,42 +714,69 @@ struct ContentView: View {
                         selected: vm.useCustomTopic,
                         icon: "pencil.and.outline",
                         title: "Custom Topic",
-                        subtitle: "Create a Short about any topic you type below",
+                        subtitle: "Topic required — create a Short on your chosen subject",
                         color: .blue
-                    ) { vm.useCustomTopic = true }
+                    ) {
+                        vm.useCustomTopic = true
+                        vm.topicValidationError = ""
+                    }
 
                     modeCard(
                         selected: !vm.useCustomTopic,
                         icon: "wand.and.stars",
                         title: "Wildcard / Queue",
-                        subtitle: vm.queuedTopics.isEmpty ? "Auto-picks a safe trending wildcard topic" : "Next queued topic (\(vm.queuedTopics.count) waiting)",
+                        subtitle: vm.queuedTopics.isEmpty ? "Random non-repeating trending topic" : "Next queued topic (\(vm.queuedTopics.count) waiting) or random trending",
                         color: .purple
-                    ) { vm.useCustomTopic = false }
+                    ) {
+                        vm.useCustomTopic = false
+                        vm.topicValidationError = ""
+                    }
                 }
 
-                // Topic Input Card
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(vm.useCustomTopic ? "Topic Prompt" : "Wildcard Mode Active (optional fallback)")
-                        .font(.system(size: 13, weight: .semibold))
-
-                    HStack(spacing: 10) {
-                        TextField("e.g. How UPI transformed digital payments in India", text: $vm.topicText)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 13.5))
-                            .disabled(!vm.useCustomTopic || vm.isRunning)
-                        Button("Queue It") {
-                            vm.newQueueTopic = vm.topicText
-                            vm.addQueueTopic()
-                            vm.topicText = ""
+                // Mode-specific input panel (clean, no irrelevant controls)
+                if vm.useCustomTopic {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Topic (required)")
+                                .font(.system(size: 13, weight: .semibold))
+                            Spacer()
+                            if !vm.topicValidationError.isEmpty {
+                                Label(vm.topicValidationError, systemImage: "exclamationmark.circle.fill")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(.red)
+                            }
                         }
-                        .disabled(vm.topicText.trimmingCharacters(in: .whitespaces).isEmpty || vm.isRunning)
-                    }
 
-                    if vm.useCustomTopic {
+                        HStack(spacing: 10) {
+                            TextField("e.g. How UPI transformed digital payments in India", text: $vm.topicText)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 13.5))
+                                .disabled(vm.isRunning)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(vm.topicValidationError.isEmpty ? Color.clear : Color.red, lineWidth: 1.5)
+                                )
+                                .onChange(of: vm.topicText) { newVal in
+                                    if !newVal.trimmingCharacters(in: .whitespaces).isEmpty {
+                                        vm.topicValidationError = ""
+                                    }
+                                }
+
+                            Button("Queue It") {
+                                vm.newQueueTopic = vm.topicText
+                                vm.addQueueTopic()
+                                vm.topicText = ""
+                            }
+                            .disabled(vm.topicText.trimmingCharacters(in: .whitespaces).isEmpty || vm.isRunning)
+                        }
+
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(vm.samplePrompts, id: \.self) { p in
-                                    Button(action: { vm.topicText = p }) {
+                                    Button(action: {
+                                        vm.topicText = p
+                                        vm.topicValidationError = ""
+                                    }) {
                                         Text(p)
                                             .font(.system(size: 11, weight: .medium))
                                             .padding(.horizontal, 10)
@@ -692,33 +789,46 @@ struct ContentView: View {
                             }
                         }
                     }
+                    .padding(14)
+                    .background(Color(NSColor.controlBackgroundColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle(isOn: $vm.continuousAutoPilot) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Continuous Auto-Pilot Loop")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text("Repeatedly picks random non-repeating trending topics, renders & uploads to YouTube. Automatically pauses if LLM/YouTube quota runs out and restarts when quota resets.")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .disabled(vm.isRunning)
+                    }
+                    .padding(14)
+                    .background(Color(NSColor.controlBackgroundColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                .padding(14)
-                .background(Color(NSColor.controlBackgroundColor))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
 
-                // Options & CTA row
+                // Single clean CTA + Destination Toggles
                 HStack(spacing: 14) {
                     Toggle("Save MP4 to Desktop", isOn: $vm.saveToDesktop)
-                    Toggle("Upload to YouTube", isOn: $vm.uploadToYouTube)
-                        .disabled(!vm.tokenExists)
+                        .disabled(vm.isRunning)
+                    Toggle("Upload to YouTube (private)", isOn: $vm.uploadToYouTube)
+                        .disabled(!vm.tokenExists || vm.isRunning)
                     Spacer()
 
                     if vm.isRunning {
                         Button(action: { vm.stopRun() }) {
                             Label("Stop", systemImage: "stop.fill")
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
                         }
                         .tint(.red)
+                        .buttonStyle(.borderedProminent)
                     } else {
-                        Button(action: { vm.startCreate(forceWildcard: true) }) {
-                            Label("Trending Wildcard", systemImage: "flame.fill")
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                        }
-                        Button(action: { vm.startCreate(forceWildcard: false) }) {
-                            Label("Create Short", systemImage: "play.fill")
+                        Button(action: { vm.startCreate() }) {
+                            Label(primaryActionTitle, systemImage: primaryActionIcon)
                                 .font(.system(size: 13, weight: .bold))
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 7)
@@ -731,29 +841,38 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         if vm.isRunning {
-                            ProgressView().scaleEffect(0.65)
+                            if vm.isPausedQuota {
+                                Image(systemName: "pause.circle.fill")
+                                    .foregroundColor(.orange)
+                            } else {
+                                ProgressView().scaleEffect(0.65)
+                            }
                         }
                         Text(vm.statusMessage)
                             .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(vm.isPausedQuota ? .orange : .primary)
                         Spacer()
-                        if let _ = vm.lastVideoPath {
+                        if vm.lastVideoPath != nil {
                             Button("Reveal in Finder") { vm.revealLastVideo() }
                             Button("Play Video") { vm.playLastVideo() }
+                        }
+                        if vm.lastYouTubeUrl != nil {
+                            Button("Open on YouTube") { vm.openLastYouTube() }
                                 .buttonStyle(.borderedProminent)
                         }
                     }
 
                     HStack(spacing: 6) {
-                        ForEach(PipelineStage.allCases.filter { $0 != .idle && $0 != .done }, id: \.self) { st in
+                        ForEach(visibleStages, id: \.self) { st in
                             let reached = vm.stage.rawValue > st.rawValue || vm.stage == .done
-                            let current = vm.stage == st && vm.isRunning
+                            let current = vm.stage == st && vm.isRunning && !vm.isPausedQuota
                             HStack(spacing: 4) {
                                 Image(systemName: reached ? "checkmark.circle.fill" : (current ? "arrow.triangle.2.circlepath" : "circle"))
                                     .font(.system(size: 11))
                                 Text(st.title)
                                     .font(.system(size: 11, weight: .medium))
                             }
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 5)
                             .frame(maxWidth: .infinity)
                             .background(reached ? Color.green.opacity(0.18) : (current ? Color.blue.opacity(0.20) : Color.gray.opacity(0.12)))
@@ -819,6 +938,7 @@ struct ContentView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+        .disabled(vm.isRunning)
     }
 
     private var queueTab: some View {
@@ -833,7 +953,7 @@ struct ContentView: View {
                 }
             }
 
-            Text("When you run Wildcard / Queue, the top topic here runs first. When empty, trending wildcard topics are used automatically.")
+            Text("When you run Wildcard / Queue, the top topic here runs first. When empty, random non-repeating trending topics are picked automatically.")
                 .font(.system(size: 12))
                 .foregroundColor(.secondary)
 
@@ -849,7 +969,7 @@ struct ContentView: View {
                     Image(systemName: "tray")
                         .font(.system(size: 30))
                         .foregroundColor(.secondary)
-                    Text("Queue is empty — next Wildcard run will pick a trending topic automatically.")
+                    Text("Queue is empty — next Wildcard run will pick a random trending topic.")
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1048,7 +1168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenu()
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 880, height: 700),
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 720),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
