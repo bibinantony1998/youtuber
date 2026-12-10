@@ -1,9 +1,9 @@
 channel:
   region_code: "IN"
   language: "en"
-  # Safety rule: first 20 runs stay private regardless of publish_mode below
-  force_private_until_run: 20
-  publish_mode: "private" # private | unlisted | public
+  # Safety rule: set >0 (e.g. 20) to force first N uploads private; 0 uses publish_mode directly
+  force_private_until_run: 0
+  publish_mode: "public" # private | unlisted | public
   ai_disclosure_line: "Narration and visuals in this Short were generated with automated AI-assisted tools based on cited public sources."
   altered_or_synthetic_content: true
 

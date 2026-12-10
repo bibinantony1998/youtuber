@@ -96,6 +96,7 @@ def save_preferences(
     publish_mode: str | None = None,
     voice: str | None = None,
     github_repo: str | None = None,
+    force_private_until_run: int | None = None,
 ) -> dict[str, Any]:
     """Update user-facing preferences in config.yaml."""
     cfg_path = PROJECT_ROOT / "config.yaml"
@@ -104,6 +105,8 @@ def save_preferences(
 
     if publish_mode in {"private", "unlisted", "public"}:
         cfg.setdefault("channel", {})["publish_mode"] = publish_mode
+    if force_private_until_run is not None:
+        cfg.setdefault("channel", {})["force_private_until_run"] = max(0, int(force_private_until_run))
     if voice and voice.strip():
         cfg.setdefault("voice", {})["voice"] = voice.strip()
     if github_repo is not None:
@@ -152,6 +155,7 @@ def main() -> None:
     p_prefs.add_argument("--publish-mode", default="")
     p_prefs.add_argument("--voice", default="")
     p_prefs.add_argument("--github-repo", default=None)
+    p_prefs.add_argument("--force-private-until", type=int, default=None)
 
     p_rm = sub.add_parser("queue-remove")
     p_rm.add_argument("--index", type=int, required=True)
@@ -162,7 +166,7 @@ def main() -> None:
     elif args.cmd == "save-creds":
         print(json.dumps(save_credentials(args.gemini_key or None, args.youtube_key or None, args.client_secret or None)))
     elif args.cmd == "save-prefs":
-        print(json.dumps(save_preferences(args.publish_mode or None, args.voice or None, args.github_repo)))
+        print(json.dumps(save_preferences(args.publish_mode or None, args.voice or None, args.github_repo, args.force_private_until)))
     elif args.cmd == "queue-remove":
         print(json.dumps(remove_queued_topic(args.index)))
 

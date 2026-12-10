@@ -82,6 +82,12 @@ def test_force_private_first_20_runs(tmp_path: Path) -> None:
     assert privacy == "public"
     assert run_num == 21
 
+    cfg["channel"]["force_private_until_run"] = 0
+    counter.write_text(json.dumps({"completed_uploads": 0}), encoding="utf-8")
+    privacy, run_num = get_effective_privacy(cfg)
+    assert privacy == "public"
+    assert run_num == 1
+
 
 def test_verify_rejects_unverified_number() -> None:
     cfg = load_config()

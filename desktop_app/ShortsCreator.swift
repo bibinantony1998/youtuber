@@ -74,8 +74,9 @@ final class StudioViewModel: ObservableObject {
     @Published var youtubeApiSet: Bool = false
     @Published var clientSecretExists: Bool = false
     @Published var tokenExists: Bool = false
-    @Published var publishMode: String = "private"
-    @Published var forcePrivateUntil: Int = 20
+    @Published var publishMode: String = "public"
+    @Published var forcePrivateUntil: Int = 0
+    @Published var enforcePrivateGuard: Bool = false
     @Published var completedUploads: Int = 0
     @Published var voiceName: String = "am_michael"
     @Published var githubRepo: String = "bibinantony1998/youtuber"
@@ -161,12 +162,20 @@ final class StudioViewModel: ObservableObject {
         tokenExists = s.token_exists
         publishMode = s.publish_mode
         forcePrivateUntil = s.force_private_until_run
+        enforcePrivateGuard = s.force_private_until_run > 0
         completedUploads = s.completed_uploads
         voiceName = s.voice
         if !s.github_repo.isEmpty {
             githubRepo = s.github_repo
         }
         queuedTopics = s.queued_topics
+    }
+
+    var effectivePrivacyLabel: String {
+        if enforcePrivateGuard && (completedUploads + 1) <= max(forcePrivateUntil, 20) {
+            return "private"
+        }
+        return publishMode
     }
 
     private func runHelper(args: [String]) -> (exitCode: Int32, output: String) {
@@ -269,7 +278,7 @@ final class StudioViewModel: ObservableObject {
                 if p.terminationStatus == 0 {
                     self.stage = .done
                     if let yt = self.lastYouTubeUrl {
-                        self.statusMessage = "Uploaded to YouTube (private): \(yt)"
+                        self.statusMessage = "Uploaded to YouTube (\(self.effectivePrivacyLabel)): \(yt)"
                     } else {
                         self.statusMessage = "Video ready!"
                     }
@@ -322,13 +331,13 @@ final class StudioViewModel: ObservableObject {
                 statusMessage = "Rendering 1080x1920 cartoon MP4..."
             } else if line.contains("Uploading '") {
                 stage = .upload
-                statusMessage = "Uploading Short to YouTube (private)..."
+                statusMessage = "Uploading Short to YouTube (\(effectivePrivacyLabel))..."
             } else if let range = line.range(of: "Upload complete: ") {
                 let rest = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
                 let urlPart = rest.components(separatedBy: " ").first ?? rest
                 lastYouTubeUrl = urlPart
                 stage = .done
-                statusMessage = "Uploaded (private): \(urlPart)"
+                statusMessage = "Uploaded (\(effectivePrivacyLabel)): \(urlPart)"
             } else if let range = line.range(of: "Copied rendered Short to ") {
                 lastVideoPath = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
             } else if let range = line.range(of: "Output ready at ") {
@@ -449,12 +458,14 @@ final class StudioViewModel: ObservableObject {
         let pm = publishMode
         let vc = voiceName
         let repo = githubRepo
+        let guardCount = enforcePrivateGuard ? 20 : 0
         DispatchQueue.global(qos: .userInitiated).async {
             let res = self.runHelper(args: [
                 "-m", "core.settings_helper", "save-prefs",
                 "--publish-mode", pm,
                 "--voice", vc,
-                "--github-repo", repo
+                "--github-repo", repo,
+                "--force-private-until", "\(guardCount)"
             ])
             DispatchQueue.main.async {
                 if res.exitCode == 0, let data = res.output.data(using: .utf8),
@@ -814,7 +825,7 @@ struct ContentView: View {
                 HStack(spacing: 14) {
                     Toggle("Save MP4 to Desktop", isOn: $vm.saveToDesktop)
                         .disabled(vm.isRunning)
-                    Toggle("Upload to YouTube (private)", isOn: $vm.uploadToYouTube)
+                    Toggle("Upload to YouTube (\(vm.effectivePrivacyLabel))", isOn: $vm.uploadToYouTube)
                         .disabled(!vm.tokenExists || vm.isRunning)
                     Spacer()
 
@@ -1097,11 +1108,13 @@ struct ContentView: View {
                         }
                         .labelsHidden()
                         .frame(width: 200)
-                        Text("(First \(vm.forcePrivateUntil) uploads stay private; completed: \(vm.completedUploads))")
+                        Text("(Completed uploads: \(vm.completedUploads))")
                             .font(.system(size: 11))
                             .foregroundColor(.secondary)
                         Spacer()
                     }
+
+                    Toggle("Force first 20 uploads private (safety guard)", isOn: $vm.enforcePrivateGuard)
 
                     Button("Save Preferences") { vm.savePreferences() }
                         .buttonStyle(.borderedProminent)
