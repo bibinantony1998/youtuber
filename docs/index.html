@@ -336,9 +336,13 @@
             </div>
 
             <div class="toggle-row">
-              <div style="display:flex;gap:14px;flex-wrap:wrap;">
+              <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
                 <label><input type="checkbox" id="demo-desktop" checked /> Save MP4 to Desktop</label>
-                <label><input type="checkbox" id="demo-yt" checked onchange="toggleUploadStep()" /> Upload to YouTube (private)</label>
+                <label><input type="checkbox" id="demo-yt" checked onchange="toggleUploadStep()" /> Upload to YouTube</label>
+                <select id="demo-privacy" style="background:#090e1a;color:#f8fafc;border:1px solid rgba(148,163,184,0.25);border-radius:6px;padding:3px 8px;font-size:12px;">
+                  <option value="public" selected>Public</option>
+                  <option value="private">Private</option>
+                </select>
               </div>
               <button class="btn btn-primary" id="demo-cta" onclick="runDemo()">Create Short</button>
             </div>
@@ -479,6 +483,7 @@
     function toggleUploadStep() {
       const show = document.getElementById('demo-yt').checked;
       document.getElementById('step-upload').classList.toggle('hidden', !show);
+      document.getElementById('demo-privacy').classList.toggle('hidden', !show);
       document.getElementById('demo-stepper').style.gridTemplateColumns = show ? 'repeat(6, 1fr)' : 'repeat(5, 1fr)';
     }
     function clearErr() {
@@ -499,6 +504,7 @@
         return;
       }
       const ytOn = document.getElementById('demo-yt').checked;
+      const priv = document.getElementById('demo-privacy').value;
       const autoLoop = currentMode === 'wildcard' && document.getElementById('demo-autoloop').checked;
       const pills = Array.from(document.querySelectorAll('#demo-stepper .step-pill')).filter(p => !p.classList.contains('hidden'));
       const box = document.getElementById('demo-console');
@@ -512,8 +518,8 @@
       ];
       if (ytOn) {
         msgs.push(autoLoop
-          ? `[INFO] Upload complete (private) -> [AUTO-LOOP] Cooldown 30s (auto-pauses on quota limit)`
-          : `[INFO] Upload complete: https://youtube.com/shorts/demo123 (privacy=private)`);
+          ? `[INFO] Upload complete (${priv}) -> [AUTO-LOOP] Cooldown 30s (auto-pauses on quota limit)`
+          : `[INFO] Upload complete: https://youtube.com/shorts/demo123 (privacy=${priv})`);
       }
       pills.forEach(p => { p.classList.remove('done', 'active'); });
       box.textContent = autoLoop ? `[AUTO-LOOP] Starting Wildcard Short #1...\n` : `[INFO] Starting pipeline...\n`;

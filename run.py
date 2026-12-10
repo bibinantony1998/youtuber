@@ -112,12 +112,14 @@ def run_pipeline(
     override_topic: str | None = None,
     daily_once: bool = False,
     copy_to: str | None = None,
+    privacy_override: str | None = None,
 ) -> int:
     code, _ = _run_pipeline_with_reason(
         dry_run=dry_run,
         override_topic=override_topic,
         daily_once=daily_once,
         copy_to=copy_to,
+        privacy_override=privacy_override,
     )
     return code
 
@@ -127,6 +129,7 @@ def _run_pipeline_with_reason(
     override_topic: str | None = None,
     daily_once: bool = False,
     copy_to: str | None = None,
+    privacy_override: str | None = None,
 ) -> tuple[int, str]:
     """Execute stages 1-9 in order, logging everything and failing safely before upload."""
     cfg = load_config()
@@ -264,6 +267,7 @@ def _run_pipeline_with_reason(
                         meta_data=meta_data,
                         cfg=cfg,
                         out_result_path=out_dir / "upload_result.json",
+                        privacy_override=privacy_override,
                         logger=logger,
                     ),
                     "upload",
@@ -304,7 +308,12 @@ def _classify_quota_pause(err_text: str) -> tuple[bool, int, str]:
     return False, 0, ""
 
 
-def run_auto_loop(dry_run: bool = False, copy_to: str | None = None, cooldown_sec: int = 30) -> int:
+def run_auto_loop(
+    dry_run: bool = False,
+    copy_to: str | None = None,
+    cooldown_sec: int = 30,
+    privacy_override: str | None = None,
+) -> int:
     """Continuously run Wildcard pipeline; pause and auto-resume when LLM or YouTube quota resets."""
     stop_flag = False
 
@@ -337,6 +346,7 @@ def run_auto_loop(dry_run: bool = False, copy_to: str | None = None, cooldown_se
             override_topic=None,
             daily_once=False,
             copy_to=copy_to,
+            privacy_override=privacy_override,
         )
         if stop_flag:
             break
@@ -365,12 +375,13 @@ def main() -> None:
     parser.add_argument("--daily-once", action="store_true", help="Wait for network on boot and skip if today already succeeded")
     parser.add_argument("--auto-loop", action="store_true", help="Continuously run Wildcard pipeline; pause on quota limit and resume automatically")
     parser.add_argument("--copy-to", type=str, default=None, help="Optional directory to copy the final MP4 into (e.g. ~/Desktop)")
+    parser.add_argument("--privacy", choices=["public", "private", "unlisted"], default=None, help="Override configured YouTube publish privacy")
     args = parser.parse_args()
 
     if args.auto_loop:
-        sys.exit(run_auto_loop(dry_run=args.dry_run, copy_to=args.copy_to))
+        sys.exit(run_auto_loop(dry_run=args.dry_run, copy_to=args.copy_to, privacy_override=args.privacy))
 
-    sys.exit(run_pipeline(dry_run=args.dry_run, override_topic=args.topic, daily_once=args.daily_once, copy_to=args.copy_to))
+    sys.exit(run_pipeline(dry_run=args.dry_run, override_topic=args.topic, daily_once=args.daily_once, copy_to=args.copy_to, privacy_override=args.privacy))
 
 
 if __name__ == "__main__":

@@ -53,6 +53,7 @@ final class StudioViewModel: ObservableObject {
     @Published var continuousAutoPilot: Bool = false
     @Published var saveToDesktop: Bool = true
     @Published var uploadToYouTube: Bool = false
+    @Published var selectedPrivacy: String = "public"
 
     @Published var isRunning: Bool = false
     @Published var isPausedQuota: Bool = false
@@ -161,6 +162,9 @@ final class StudioViewModel: ObservableObject {
         clientSecretExists = s.client_secret_exists
         tokenExists = s.token_exists
         publishMode = s.publish_mode
+        if s.publish_mode == "public" || s.publish_mode == "private" {
+            selectedPrivacy = s.publish_mode
+        }
         forcePrivateUntil = s.force_private_until_run
         enforcePrivateGuard = s.force_private_until_run > 0
         completedUploads = s.completed_uploads
@@ -175,7 +179,7 @@ final class StudioViewModel: ObservableObject {
         if enforcePrivateGuard && (completedUploads + 1) <= max(forcePrivateUntil, 20) {
             return "private"
         }
-        return publishMode
+        return selectedPrivacy
     }
 
     private func runHelper(args: [String]) -> (exitCode: Int32, output: String) {
@@ -226,6 +230,8 @@ final class StudioViewModel: ObservableObject {
         var args = ["\(projectDir)/run.py"]
         if !uploadToYouTube {
             args.append("--dry-run")
+        } else {
+            args.append(contentsOf: ["--privacy", effectivePrivacyLabel])
         }
         if saveToDesktop {
             let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop").path
@@ -822,11 +828,21 @@ struct ContentView: View {
                 }
 
                 // Single clean CTA + Destination Toggles
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     Toggle("Save MP4 to Desktop", isOn: $vm.saveToDesktop)
                         .disabled(vm.isRunning)
-                    Toggle("Upload to YouTube (\(vm.effectivePrivacyLabel))", isOn: $vm.uploadToYouTube)
+                    Toggle("Upload to YouTube", isOn: $vm.uploadToYouTube)
                         .disabled(!vm.tokenExists || vm.isRunning)
+                    if vm.uploadToYouTube {
+                        Picker("", selection: $vm.selectedPrivacy) {
+                            Text("Public").tag("public")
+                            Text("Private").tag("private")
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 140)
+                        .disabled(vm.isRunning || (vm.enforcePrivateGuard && (vm.completedUploads + 1) <= max(vm.forcePrivateUntil, 20)))
+                    }
                     Spacer()
 
                     if vm.isRunning {

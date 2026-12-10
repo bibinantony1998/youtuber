@@ -21,11 +21,11 @@ YOUTUBE_UPLOAD_SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 UPLOAD_QUOTA_UNITS = 1600
 
 
-def get_effective_privacy(cfg: dict[str, Any]) -> tuple[str, int]:
-    """Determine privacy status, enforcing private for the first N runs."""
+def get_effective_privacy(cfg: dict[str, Any], privacy_override: str | None = None) -> tuple[str, int]:
+    """Determine privacy status, respecting optional override and enforcing private for first N runs."""
     ch = cfg["channel"]
     force_until = int(ch.get("force_private_until_run", 20))
-    configured_mode = str(ch.get("publish_mode", "private")).lower()
+    configured_mode = str(privacy_override or ch.get("publish_mode", "private")).lower()
     if configured_mode not in {"private", "unlisted", "public"}:
         configured_mode = "private"
 
@@ -79,6 +79,7 @@ def upload_short(
     meta_data: dict[str, Any],
     cfg: dict[str, Any],
     out_result_path: str | Path | None = None,
+    privacy_override: str | None = None,
     logger=None,
 ) -> dict[str, Any]:
     """Upload MP4 Short to YouTube with private-first-20 guard and synthetic media disclosure."""
@@ -90,7 +91,7 @@ def upload_short(
     quota = QuotaTracker(cfg)
     quota.check_youtube(UPLOAD_QUOTA_UNITS)
 
-    privacy, run_num = get_effective_privacy(cfg)
+    privacy, run_num = get_effective_privacy(cfg, privacy_override=privacy_override)
     log.info("Uploading '%s' as '%s' (upload run #%d)...", meta_data["title"], privacy, run_num)
 
     youtube = get_authenticated_youtube_service(cfg, log)
@@ -158,6 +159,7 @@ def main() -> None:
     parser.add_argument("--video", type=str, required=False, help="Path to MP4 file")
     parser.add_argument("--meta", type=str, required=False, help="Path to meta.json")
     parser.add_argument("--out", type=str, default=None, help="Optional upload_result.json path")
+    parser.add_argument("--privacy", choices=["public", "private", "unlisted"], default=None, help="Override configured publish_mode")
     parser.add_argument("--auth-only", action="store_true", help="Run OAuth sign-in and save token.json only")
     args = parser.parse_args()
 
@@ -172,7 +174,7 @@ def main() -> None:
     meta_data = read_json(args.meta)
     if not meta_data:
         raise FileNotFoundError(f"Metadata JSON not found: {args.meta}")
-    res = upload_short(args.video, meta_data, cfg, out_result_path=args.out)
+    res = upload_short(args.video, meta_data, cfg, out_result_path=args.out, privacy_override=args.privacy)
     print(f"Uploaded: {res['url']} ({res['privacy_status']})")
 
 

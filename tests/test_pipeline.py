@@ -88,6 +88,9 @@ def test_force_private_first_20_runs(tmp_path: Path) -> None:
     assert privacy == "public"
     assert run_num == 1
 
+    privacy_ov, _ = get_effective_privacy(cfg, privacy_override="private")
+    assert privacy_ov == "private"
+
 
 def test_verify_rejects_unverified_number() -> None:
     cfg = load_config()
