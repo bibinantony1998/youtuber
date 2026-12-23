@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="65%" stop-color="#E0E7FF"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#bgGrad)"/>
+  
+        <polygon points="40,1240 420,440 800,1240" fill="#475569" stroke="#1E293B" stroke-width="8" stroke-linejoin="round"/>
+        <polygon points="315,660 420,440 525,660 470,620 420,670 370,620" fill="#F8FAFC"/>
+        <polygon points="360,1240 720,560 1060,1240" fill="#64748B" stroke="#1E293B" stroke-width="8" stroke-linejoin="round"/>
+        <polygon points="635,720 720,560 805,720 760,690 720,730 680,690" fill="#F8FAFC"/>
+        <line x1="420" y1="440" x2="420" y2="320" stroke="#1E293B" stroke-width="8"/>
+        <polygon points="420,320 510,350 420,382" fill="#EF4444" stroke="#1E293B" stroke-width="5"/>
+        
+  <!-- Ground / Floor Band -->
+  <rect x="0" y="1240" width="1080" height="680" fill="#64748B"/>
+  <line x1="0" y1="1240" x2="1080" y2="1240" stroke="#1E293B" stroke-width="8" opacity="0.25"/>
+</svg>

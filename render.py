@@ -12,15 +12,25 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from core.assets import BACKGROUNDS, CHARACTERS, EXPRESSIONS, PROPS, ensure_asset_kit
+from core.assets import (
+    BACKGROUNDS,
+    CHARACTER_ACTIONS,
+    CHARACTERS,
+    EXPRESSIONS,
+    PROPS,
+    ensure_asset_kit,
+)
 from core.config import load_config, read_json, resolve_path
 from core.logging_utils import setup_logger
 from core.music import generate_background_music
 
 VALID_BG_IDS = {b["id"] for b in BACKGROUNDS}
 VALID_CHAR_IDS = {c.id for c in CHARACTERS}
+CHAR_SKIN_MAP = {c.id: c.skin for c in CHARACTERS}
 VALID_EXPR_IDS = set(EXPRESSIONS)
 VALID_PROP_IDS = set(PROPS)
+VALID_ACTIONS = set(CHARACTER_ACTIONS)
+CLOSED_EYE_EXPRS = {"proud", "laughing"}
 
 
 def _find_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -79,16 +89,186 @@ class AssetCache:
             self._cache[key] = img
         return self._cache[key]
 
-    def get_composed_head(self, char_id: str, expr: str, size: tuple[int, int]) -> Image.Image:
+    def get_composed_head(self, char_id: str, expr: str, size: tuple[int, int], blinking: bool = False) -> Image.Image:
         cid = char_id if char_id in VALID_CHAR_IDS else "maya"
         eid = expr if expr in VALID_EXPR_IDS else "neutral"
-        key = (f"head_{cid}_{eid}", size[0], size[1])
+        do_blink = blinking and eid not in CLOSED_EYE_EXPRS
+        key = (f"head_{cid}_{eid}_{int(do_blink)}", size[0], size[1])
         if key not in self._cache:
             head = self.load(f"characters/{cid}/head.png", size).copy()
             face = self.load(f"expressions/{eid}.png", size)
             head.alpha_composite(face)
+            if do_blink:
+                # Draw subtle closed-eyelid blink matching character skin tone
+                w, h = size
+                draw = ImageDraw.Draw(head)
+                skin_rgba = _hex_to_rgba(CHAR_SKIN_MAP.get(cid, "#D99B72"), 255)
+                ink_rgba = (30, 41, 59, 255)
+                for ex_ratio in (155 / 400.0, 245 / 400.0):
+                    ex = int(ex_ratio * w)
+                    ey = int((216 / 400.0) * h)
+                    rx = max(10, int(0.055 * w))
+                    ry = max(10, int(0.055 * h))
+                    draw.ellipse([ex - rx, ey - ry, ex + rx, ey + ry], fill=skin_rgba)
+                    lw = max(3, int(0.017 * w))
+                    draw.arc([ex - rx + 2, ey - int(ry * 0.4), ex + rx - 2, ey + int(ry * 0.65)], start=15, end=165, fill=ink_rgba, width=lw)
             self._cache[key] = head
         return self._cache[key]
+
+
+def _ease_out_cubic(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return 1.0 - (1.0 - x) ** 3
+
+
+def _ease_out_back(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    c1 = 1.70158
+    c3 = c1 + 1.0
+    return 1.0 + c3 * ((x - 1.0) ** 3) + c1 * ((x - 1.0) ** 2)
+
+
+def _default_action_for_expression(expr: str, char_idx: int, scene_idx: int) -> str:
+    """Choose a lively default animation when a script doesn't specify one."""
+    if expr in {"excited", "laughing"}:
+        return "jump_celebrate"
+    if expr in {"happy", "proud", "inspired"}:
+        return "bounce"
+    if expr in {"thinking", "skeptical", "curious"}:
+        return "lean_in"
+    if expr in {"worried", "confused", "angry", "sad"}:
+        return "shake_head"
+    if expr in {"surprised", "shocked"}:
+        return "entrance_pop"
+    if scene_idx == 0:
+        return "walk_in_left" if char_idx == 0 else "walk_in_right"
+    if expr in {"determined", "confident", "focused"}:
+        return "talk_nod"
+    return ("wave_sway", "float_bob", "talk_nod")[char_idx % 3]
+
+
+def _compute_character_motion(
+    action: str,
+    t_sec: float,
+    local_t: float,
+    progress: float,
+    char_idx: int,
+    target_x: int,
+    width: int,
+    is_speaking: bool,
+) -> tuple[float, float, float, float, float, float, float, float]:
+    """Return (cx, offset_y, head_bob, head_tilt_deg, body_tilt_deg, scale_x, scale_y, shadow_scale)."""
+    phase = t_sec * 2.0 * math.pi + char_idx * 1.15
+    cx = float(target_x)
+    offset_y = 0.0
+    head_bob = 7.0 * math.sin(phase * 1.25)
+    head_tilt = 2.0 * math.sin(phase * 0.75)
+    body_tilt = 1.0 * math.sin(phase * 0.6)
+    scale_x = 1.0 + 0.012 * math.sin(phase * 1.0)
+    scale_y = 1.0 - 0.012 * math.sin(phase * 1.0)
+    shadow_scale = 1.0
+
+    # Universal snappy entrance pop when entering a scene
+    intro_dur = 0.55
+    if action == "walk_in_left":
+        e = _ease_out_cubic(min(1.0, local_t / 0.75))
+        cx = (-180.0) + (target_x + 180.0) * e
+        if local_t < 0.75:
+            stride = abs(math.sin(local_t * 14.0))
+            offset_y -= 26.0 * stride
+            body_tilt += 5.5 * math.sin(local_t * 14.0)
+            head_tilt -= 3.5 * math.sin(local_t * 14.0)
+    elif action == "walk_in_right":
+        e = _ease_out_cubic(min(1.0, local_t / 0.75))
+        cx = (width + 180.0) + (target_x - (width + 180.0)) * e
+        if local_t < 0.75:
+            stride = abs(math.sin(local_t * 14.0))
+            offset_y -= 26.0 * stride
+            body_tilt -= 5.5 * math.sin(local_t * 14.0)
+            head_tilt += 3.5 * math.sin(local_t * 14.0)
+    elif action == "bounce":
+        hop = abs(math.sin(phase * 1.35))
+        offset_y -= 28.0 * hop
+        head_bob -= 6.0 * hop
+        scale_y *= 1.0 + 0.04 * (hop - 0.5)
+        scale_x *= 1.0 - 0.03 * (hop - 0.5)
+    elif action == "jump_celebrate":
+        hop = abs(math.sin(phase * 1.75))
+        offset_y -= 52.0 * (hop ** 0.85)
+        head_bob -= 10.0 * hop
+        head_tilt += 6.0 * math.sin(phase * 1.75)
+        body_tilt += 3.5 * math.sin(phase * 0.9)
+        scale_y *= 1.0 + 0.06 * (hop - 0.45)
+        scale_x *= 1.0 - 0.05 * (hop - 0.45)
+    elif action == "pace":
+        amp = 48.0
+        dx = math.sin(phase * 0.48) * amp
+        cx += dx
+        stride = abs(math.sin(phase * 1.9))
+        offset_y -= 16.0 * stride
+        body_tilt += 3.2 * math.cos(phase * 0.48)
+    elif action == "lean_in":
+        sway = math.sin(phase * 0.85)
+        body_tilt += 4.5 * sway
+        head_tilt += 7.5 * sway
+        cx += 10.0 * sway
+        head_bob += 4.0 * math.sin(phase * 1.7)
+    elif action == "shake_head":
+        shake = math.sin(phase * 2.6)
+        head_tilt += 8.0 * shake
+        cx += 4.0 * shake
+        offset_y -= 5.0 * abs(math.sin(phase * 1.3))
+    elif action == "talk_nod":
+        nod = math.sin(phase * 2.1)
+        head_bob += 11.0 * nod
+        head_tilt += 3.8 * math.sin(phase * 1.05)
+        offset_y -= 6.0 * abs(math.sin(phase * 1.05))
+    elif action == "slide_swap":
+        e = _ease_out_cubic(min(1.0, progress * 1.6))
+        shift = (1.0 - e) * (72.0 if char_idx % 2 == 0 else -72.0)
+        cx += shift
+        body_tilt += 3.5 * (1.0 - e) * (-1.0 if char_idx % 2 == 0 else 1.0)
+    elif action == "wave_sway":
+        sway = math.sin(phase * 0.95)
+        body_tilt += 4.8 * sway
+        head_tilt -= 3.2 * sway
+        offset_y -= 12.0 * abs(sway)
+    elif action == "entrance_pop":
+        if local_t < intro_dur:
+            p = _ease_out_back(local_t / intro_dur)
+            scale_x *= max(0.25, p)
+            scale_y *= max(0.25, p)
+            offset_y += (1.0 - min(1.0, p)) * 60.0
+    else:  # float_bob
+        head_bob = 9.0 * math.sin(phase * 1.35)
+        offset_y -= 8.0 * abs(math.sin(phase * 0.7))
+
+    # Extra lively talk pulse when caption word is actively spoken
+    if is_speaking and char_idx == 0:
+        speak_pulse = abs(math.sin(t_sec * 16.0))
+        head_bob -= 5.5 * speak_pulse
+        scale_y *= 1.0 + 0.015 * speak_pulse
+
+    # Ground shadow responds to character height above ground
+    shadow_scale = max(0.58, min(1.12, 1.0 + offset_y / 145.0))
+    return cx, offset_y, head_bob, head_tilt, body_tilt, scale_x, scale_y, shadow_scale
+
+
+def _draw_ambient_particles(frame: Image.Image, t_sec: float, scene_idx: int) -> None:
+    """Draw soft drifting ambient bokeh/motes so every frame has subtle depth motion."""
+    w, h = frame.size
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    for i in range(14):
+        seed = (i + 1) * 1.73 + scene_idx * 3.1
+        base_x = ((i * 89 + scene_idx * 137) % (w - 80)) + 40
+        speed = 24.0 + (i % 5) * 9.0
+        px = int(base_x + 28.0 * math.sin(t_sec * (0.45 + (i % 3) * 0.15) + seed))
+        py = int((h - ((t_sec * speed + i * 165) % (h + 120))) + 40)
+        r = 6 + (i % 4) * 5
+        alpha = 22 + (i % 3) * 14
+        draw.ellipse([px - r, py - r, px + r, py + r], fill=(255, 255, 255, alpha))
+    frame.alpha_composite(overlay)
 
 
 def _build_overlay_card(
@@ -353,10 +533,14 @@ def render_video(
             "-i", "pipe:0",
             "-i", str(mixed_wav),
             "-c:v", str(vid_cfg.get("codec", "libx264")),
+            "-profile:v", "main",
+            "-level", "4.1",
             "-preset", str(vid_cfg.get("preset", "medium")),
             "-crf", str(vid_cfg.get("crf", 20)),
             "-pix_fmt", "yuv420p",
             "-c:a", "aac",
+            "-ar", "48000",
+            "-ac", "2",
             "-b:a", str(vid_cfg.get("audio_bitrate", "192k")),
             "-shortest",
             "-movflags", "+faststart",
@@ -397,63 +581,126 @@ def render_video(
                 (width, height), Image.Resampling.BILINEAR
             )
 
-            # Composite prop with gentle vertical float
+            # Determine active caption state early so speaking character animates with voice
+            while chunk_idx + 1 < len(chunks) and t_sec > float(chunks[chunk_idx]["end"]):
+                chunk_idx += 1
+            active_chunk = None
+            is_speaking = False
+            if chunk_idx < len(chunks):
+                ch_obj = chunks[chunk_idx]
+                if float(ch_obj["start"]) - 0.08 <= t_sec <= float(ch_obj["end"]) + 0.12:
+                    active_chunk = ch_obj
+                    is_speaking = float(ch_obj["start"]) <= t_sec <= float(ch_obj["end"])
+
+            # Soft drifting ambient particles behind characters
+            _draw_ambient_particles(frame, t_sec, scene_idx)
+
+            # Composite prop with gentle float + sway rotation
             prop_id = s_data.get("prop")
+            chars = s_data.get("characters", [])[:3]
             if prop_id in VALID_PROP_IDS:
                 prop_img = cache.load(f"props/{prop_id}.png", (210, 210))
-                float_y = int(10 * math.sin(2.0 * math.pi * (t_sec * 0.8)))
-                prop_x = width - 270 if len(s_data.get("characters", [])) == 1 else (width - 210) // 2
-                frame.alpha_composite(prop_img, (prop_x, 620 + float_y))
+                local_t = max(0.0, t_sec - s_start)
+                pop_scale = _ease_out_back(min(1.0, local_t / 0.4))
+                prop_angle = 4.5 * math.sin(2.0 * math.pi * (t_sec * 0.65))
+                if pop_scale < 0.99 or abs(prop_angle) > 0.35:
+                    sz = max(40, int(210 * pop_scale))
+                    p_render = prop_img.resize((sz, sz), Image.Resampling.BILINEAR).rotate(
+                        prop_angle, resample=Image.Resampling.BICUBIC, expand=True
+                    )
+                else:
+                    p_render = prop_img
+                float_y = int(13 * math.sin(2.0 * math.pi * (t_sec * 0.85)))
+                prop_x = (width - 270) if len(chars) == 1 else (width - 210) // 2
+                px = prop_x + (210 - p_render.width) // 2
+                py = 610 + float_y + (210 - p_render.height) // 2
+                frame.alpha_composite(p_render, (px, py))
 
-            # Composite layered characters (body + bobbing head+expression)
-            chars = s_data.get("characters", [])[:2]
+            # Composite layered moving characters (supports up to 3 characters)
             if len(chars) == 1:
                 positions = {"left": 290, "center": 540, "right": 790}
                 xs = [positions.get(chars[0].get("position", "center"), 540)]
+                scales = [1.04]
             elif len(chars) == 2:
-                xs = [310, 770]
+                xs = [300, 780]
+                scales = [0.92, 0.92]
+            elif len(chars) == 3:
+                xs = [205, 540, 875]
+                scales = [0.76, 0.84, 0.76]
             else:
                 xs = []
+                scales = []
 
+            local_t = max(0.0, t_sec - s_start)
             for ci, ch in enumerate(chars):
                 cid = ch.get("id", "maya")
                 if cid not in VALID_CHAR_IDS:
                     cid = "maya"
                 expr = ch.get("expression", "neutral")
-                cx = xs[ci]
-                scale = 0.92 if len(chars) == 2 else 1.02
-                body_sz = (int(460 * scale), int(460 * scale))
-                head_sz = (int(360 * scale), int(360 * scale))
+                if expr not in VALID_EXPR_IDS:
+                    expr = "neutral"
+                action = ch.get("action")
+                if action not in VALID_ACTIONS:
+                    action = _default_action_for_expression(expr, ci, scene_idx)
 
-                body = cache.load(f"characters/{cid}/body.png", body_sz)
-                head = cache.get_composed_head(cid, expr, head_sz)
+                target_cx = xs[ci]
+                base_scale = scales[ci]
+                cx_f, offset_y, head_bob, head_tilt, body_tilt, sc_x, sc_y, shadow_sc = _compute_character_motion(
+                    action=action,
+                    t_sec=t_sec,
+                    local_t=local_t,
+                    progress=progress,
+                    char_idx=ci,
+                    target_x=target_cx,
+                    width=width,
+                    is_speaking=is_speaking,
+                )
+                cx = int(round(cx_f))
 
-                # Ground shadow
-                shadow = Image.new("RGBA", (int(320 * scale), 44), (0, 0, 0, 0))
+                body_w = max(80, int(460 * base_scale * sc_x))
+                body_h = max(80, int(460 * base_scale * sc_y))
+                head_w = max(80, int(360 * base_scale * sc_x))
+                head_h = max(80, int(360 * base_scale * sc_y))
+
+                # Periodic natural blink offset per character
+                blink_period = 3.4 + ci * 0.55
+                is_blinking = ((t_sec + ci * 1.37) % blink_period) < 0.12
+
+                body = cache.load(f"characters/{cid}/body.png", (int(460 * base_scale), int(460 * base_scale)))
+                if body.size != (body_w, body_h):
+                    body = body.resize((body_w, body_h), Image.Resampling.BILINEAR)
+                if abs(body_tilt) > 0.35:
+                    body = body.rotate(body_tilt, resample=Image.Resampling.BICUBIC, expand=True)
+
+                head = cache.get_composed_head(cid, expr, (int(360 * base_scale), int(360 * base_scale)), blinking=is_blinking)
+                if head.size != (head_w, head_h):
+                    head = head.resize((head_w, head_h), Image.Resampling.BILINEAR)
+                if abs(head_tilt) > 0.35:
+                    head = head.rotate(head_tilt, resample=Image.Resampling.BICUBIC, expand=True)
+
+                # Dynamic ground shadow scales with hop height
+                sh_w = max(60, int(320 * base_scale * shadow_sc))
+                sh_h = max(18, int(44 * shadow_sc))
+                shadow = Image.new("RGBA", (sh_w, sh_h), (0, 0, 0, 0))
                 sdraw = ImageDraw.Draw(shadow)
-                sdraw.ellipse([0, 0, shadow.width, shadow.height], fill=(15, 23, 42, 65))
+                sdraw.ellipse([0, 0, sh_w, sh_h], fill=(15, 23, 42, int(68 * shadow_sc)))
                 base_y = 1365
-                frame.alpha_composite(shadow, (cx - shadow.width // 2, base_y - 18))
+                frame.alpha_composite(shadow, (cx - sh_w // 2, base_y - sh_h // 2 + 2))
 
-                bob = int(7 * math.sin(2.0 * math.pi * (t_sec * 1.4 + ci * 0.35)))
-                body_x = cx - body_sz[0] // 2
-                body_y = base_y - body_sz[1] + 28
+                body_x = cx - body.width // 2
+                body_y = int(round(base_y - body_h + 28 + offset_y)) - (body.height - body_h) // 2
                 frame.alpha_composite(body, (body_x, body_y))
 
-                head_x = cx - head_sz[0] // 2
-                head_y = body_y - int(head_sz[1] * 0.62) + bob
+                head_x = cx - head.width // 2
+                head_y = int(round(base_y - body_h + 28 + offset_y - int(head_h * 0.62) + head_bob)) - (head.height - head_h) // 2
                 frame.alpha_composite(head, (head_x, head_y))
 
             # Static date + 2-line fact card
             frame.alpha_composite(sa["card"])
 
             # Active highlighted caption chunk
-            while chunk_idx + 1 < len(chunks) and t_sec > float(chunks[chunk_idx]["end"]):
-                chunk_idx += 1
-            if chunk_idx < len(chunks):
-                ch_obj = chunks[chunk_idx]
-                if float(ch_obj["start"]) - 0.08 <= t_sec <= float(ch_obj["end"]) + 0.12:
-                    _draw_caption_chunk(frame, ch_obj, t_sec, cfg, cap_font)
+            if active_chunk is not None:
+                _draw_caption_chunk(frame, active_chunk, t_sec, cfg, cap_font)
 
             proc.stdin.write(frame.convert("RGB").tobytes())
 

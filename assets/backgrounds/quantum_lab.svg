@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#090D16"/>
+      <stop offset="65%" stop-color="#2E1065"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#bgGrad)"/>
+  
+        <ellipse cx="540" cy="680" rx="340" ry="120" fill="none" stroke="#A855F7" stroke-width="10" opacity="0.7" transform="rotate(24 540 680)"/>
+        <ellipse cx="540" cy="680" rx="340" ry="120" fill="none" stroke="#38BDF8" stroke-width="10" opacity="0.7" transform="rotate(-24 540 680)"/>
+        <ellipse cx="540" cy="680" rx="340" ry="120" fill="none" stroke="#22D3EE" stroke-width="10" opacity="0.55" transform="rotate(90 540 680)"/>
+        <circle cx="540" cy="680" r="64" fill="#A855F7" stroke="#F8FAFC" stroke-width="8"/>
+        <circle cx="240" cy="540" r="18" fill="#38BDF8"/>
+        <circle cx="840" cy="820" r="18" fill="#22D3EE"/>
+        
+  <!-- Ground / Floor Band -->
+  <rect x="0" y="1240" width="1080" height="680" fill="#0F172A"/>
+  <line x1="0" y1="1240" x2="1080" y2="1240" stroke="#1E293B" stroke-width="8" opacity="0.25"/>
+</svg>

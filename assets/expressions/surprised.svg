@@ -10,4 +10,5 @@
         <circle cx="245" cy="216" r="8" fill="#1E293B"/>
         
   <ellipse cx="200" cy="280" rx="16" ry="20" fill="#DC2626" stroke="#1E293B" stroke-width="7"/>
+  
 </svg>

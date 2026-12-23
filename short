@@ -16,6 +16,8 @@ Usage:
   ./short unschedule               Turn off daily auto-run
   ./short loop                     Continuously run Wildcard & upload to YouTube (pauses on quota limit)
   ./short upload "Topic"           Make & upload a Short to YouTube (optional topic; uses queue/wildcard if omitted)
+  ./short instagram "Topic"        Make & upload a Short to Instagram Reels (optional topic)
+  ./short both "Topic"             Make & upload a Short to BOTH YouTube Shorts & Instagram Reels
 EOF
   exit 0
 fi
@@ -46,6 +48,22 @@ case "${1:-}" in
       exec "$PY" "$ROOT_DIR/run.py" --copy-to "$HOME/Desktop" --topic "$*"
     else
       exec "$PY" "$ROOT_DIR/run.py" --copy-to "$HOME/Desktop"
+    fi
+    ;;
+  instagram)
+    shift
+    if [[ $# -gt 0 ]]; then
+      exec "$PY" "$ROOT_DIR/run.py" --dry-run --instagram --copy-to "$HOME/Desktop" --topic "$*"
+    else
+      exec "$PY" "$ROOT_DIR/run.py" --dry-run --instagram --copy-to "$HOME/Desktop"
+    fi
+    ;;
+  both)
+    shift
+    if [[ $# -gt 0 ]]; then
+      exec "$PY" "$ROOT_DIR/run.py" --instagram --copy-to "$HOME/Desktop" --topic "$*"
+    else
+      exec "$PY" "$ROOT_DIR/run.py" --instagram --copy-to "$HOME/Desktop"
     fi
     ;;
   "")

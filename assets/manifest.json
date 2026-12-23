@@ -31,6 +31,70 @@
     {
       "id": "nora",
       "role": "Journalist & Explorer"
+    },
+    {
+      "id": "priya",
+      "role": "AI Researcher & Data Scientist"
+    },
+    {
+      "id": "marcus",
+      "role": "Economist & Central Banker"
+    },
+    {
+      "id": "sofia",
+      "role": "Aerospace Engineer & Pilot"
+    },
+    {
+      "id": "omar",
+      "role": "Supply Chain & Maritime Captain"
+    },
+    {
+      "id": "amara",
+      "role": "Climate Scientist & Ecologist"
+    },
+    {
+      "id": "lucas",
+      "role": "Architect & Urban Planner"
+    },
+    {
+      "id": "hana",
+      "role": "Robotics Designer & Maker"
+    },
+    {
+      "id": "diego",
+      "role": "Chef & Food Entrepreneur"
+    },
+    {
+      "id": "fatima",
+      "role": "Physician & Biotech Founder"
+    },
+    {
+      "id": "raj",
+      "role": "Industrialist & FinTech Builder"
+    },
+    {
+      "id": "claire",
+      "role": "Judge & Policy Historian"
+    },
+    {
+      "id": "kofi",
+      "role": "Sports Analyst & Coach"
+    },
+    {
+      "id": "lin",
+      "role": "Venture Investor & Mentor"
+    },
+    {
+      "id": "mateo",
+      "role": "Documentary Filmmaker & Host"
+    },
+    {
+      "id": "aisha",
+      "role": "Cybersecurity & Quantum Lead"
+    },
+    {
+      "id": "theo",
+      "role": "Philosopher & Professor"
     }
   ],
   "expressions": [
@@ -39,7 +103,19 @@
     "thinking",
     "surprised",
     "determined",
-    "worried"
+    "worried",
+    "excited",
+    "skeptical",
+    "confident",
+    "shocked",
+    "sad",
+    "angry",
+    "confused",
+    "proud",
+    "laughing",
+    "focused",
+    "inspired",
+    "curious"
   ],
   "backgrounds": [
     {
@@ -113,6 +189,78 @@
     {
       "id": "abstract_timeline",
       "label": "Editorial Story Backdrop"
+    },
+    {
+      "id": "hospital_clinic",
+      "label": "Modern Medical & Biotech Lab"
+    },
+    {
+      "id": "airport_terminal",
+      "label": "Global Aviation Terminal"
+    },
+    {
+      "id": "startup_stage",
+      "label": "Keynote & Product Launch Stage"
+    },
+    {
+      "id": "suburban_street",
+      "label": "Neighborhood Main Street"
+    },
+    {
+      "id": "solar_farm",
+      "label": "Renewable Energy & Solar Field"
+    },
+    {
+      "id": "construction_site",
+      "label": "Mega Infrastructure Site"
+    },
+    {
+      "id": "desert_ancient",
+      "label": "Ancient Trade Route & Desert"
+    },
+    {
+      "id": "newsroom_tv",
+      "label": "Broadcast Newsroom Studio"
+    },
+    {
+      "id": "museum_gallery",
+      "label": "Art & Innovation Museum"
+    },
+    {
+      "id": "supermarket_aisle",
+      "label": "Retail & Consumer Market"
+    },
+    {
+      "id": "farm_agri",
+      "label": "Modern Agriculture & Farm"
+    },
+    {
+      "id": "ocean_deep",
+      "label": "Deep Ocean & Submarine"
+    },
+    {
+      "id": "mountain_peak",
+      "label": "Expedition Summit & Nature"
+    },
+    {
+      "id": "printing_press",
+      "label": "Historic Press & Media Room"
+    },
+    {
+      "id": "subway_metro",
+      "label": "Underground Metro Transit"
+    },
+    {
+      "id": "stadium_arena",
+      "label": "Championship Sports Arena"
+    },
+    {
+      "id": "kitchen_studio",
+      "label": "Culinary & Food Tech Kitchen"
+    },
+    {
+      "id": "quantum_lab",
+      "label": "Quantum & Optics Laboratory"
     }
   ],
   "props": [
@@ -127,6 +275,32 @@
     "clock",
     "megaphone",
     "trophy",
-    "gear"
+    "gear",
+    "smartphone",
+    "microchip",
+    "satellite",
+    "atom",
+    "dna_helix",
+    "banknote",
+    "shield",
+    "scale_justice",
+    "solar_panel",
+    "stethoscope_prop",
+    "book_open",
+    "compass"
+  ],
+  "actions": [
+    "float_bob",
+    "walk_in_left",
+    "walk_in_right",
+    "bounce",
+    "talk_nod",
+    "pace",
+    "jump_celebrate",
+    "lean_in",
+    "shake_head",
+    "slide_swap",
+    "wave_sway",
+    "entrance_pop"
   ]
 }

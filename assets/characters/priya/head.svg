@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <path d="M292,150 Q368,175 352,296 Q315,290 296,232 Z" fill="#1C1917" stroke="#1E293B" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Ears -->
+  <circle cx="80" cy="218" r="22" fill="#AE7045" stroke="#1E293B" stroke-width="8"/>
+  <circle cx="320" cy="218" r="22" fill="#AE7045" stroke="#1E293B" stroke-width="8"/>
+  <!-- Round Head -->
+  <circle cx="200" cy="212" r="118" fill="#C9895B" stroke="#1E293B" stroke-width="8"/>
+  <!-- Soft Cheek Blush -->
+  <ellipse cx="132" cy="246" rx="18" ry="10" fill="#FB7185" opacity="0.28"/>
+  <ellipse cx="268" cy="246" rx="18" ry="10" fill="#FB7185" opacity="0.28"/>
+  <path d="M84,180 Q112,86 206,88 Q296,90 314,182 Q256,128 190,142 Q132,132 84,180 Z" fill="#1C1917" stroke="#1E293B" stroke-width="8"/>
+  
+        <path d="M76,204 Q76,72 200,72 Q324,72 324,204" fill="none" stroke="#334155" stroke-width="10" stroke-linecap="round"/>
+        <rect x="54" y="188" width="28" height="58" rx="12" fill="#4F46E5" stroke="#1E293B" stroke-width="6"/>
+        <rect x="318" y="188" width="28" height="58" rx="12" fill="#4F46E5" stroke="#1E293B" stroke-width="6"/>
+        <path d="M324,236 Q302,282 232,282" fill="none" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="228" cy="282" r="8" fill="#4F46E5" stroke="#1E293B" stroke-width="4"/>
+        
+</svg>

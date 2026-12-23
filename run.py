@@ -26,6 +26,7 @@ from research import gather_research
 from script import generate_script
 from topic import mark_queued_topic_done, record_topic_history, select_topic
 from upload import upload_short
+from upload_instagram import upload_reel
 from verify import VerificationError, verify_script
 from voice import generate_narration
 
@@ -113,6 +114,7 @@ def run_pipeline(
     daily_once: bool = False,
     copy_to: str | None = None,
     privacy_override: str | None = None,
+    upload_instagram: bool = False,
 ) -> int:
     code, _ = _run_pipeline_with_reason(
         dry_run=dry_run,
@@ -120,6 +122,7 @@ def run_pipeline(
         daily_once=daily_once,
         copy_to=copy_to,
         privacy_override=privacy_override,
+        upload_instagram=upload_instagram,
     )
     return code
 
@@ -130,6 +133,7 @@ def _run_pipeline_with_reason(
     daily_once: bool = False,
     copy_to: str | None = None,
     privacy_override: str | None = None,
+    upload_instagram: bool = False,
 ) -> tuple[int, str]:
     """Execute stages 1-9 in order, logging everything and failing safely before upload."""
     cfg = load_config()
@@ -251,33 +255,71 @@ def _run_pipeline_with_reason(
                 mark_queued_topic_done(cfg, topic)
                 logger.info("Marked queued topic complete in topics.txt: %s", topic)
 
-            # 9. Upload (skipped in --dry-run)
+            # 9. Upload (YouTube Shorts and/or Instagram Reels)
+            upload_errors: list[str] = []
+            did_upload = False
+
             if dry_run:
                 logger.info("Dry-run enabled: skipping YouTube upload. Output ready at %s", video_path)
+            else:
+                try:
+                    upload_res = _retry_transient(
+                        lambda: upload_short(
+                            video_path=video_path,
+                            meta_data=meta_data,
+                            cfg=cfg,
+                            out_result_path=out_dir / "upload_result.json",
+                            privacy_override=privacy_override,
+                            logger=logger,
+                        ),
+                        "upload",
+                        logger,
+                    )
+                    did_upload = True
+                    send_notification(
+                        cfg,
+                        f"UPLOAD SUCCESS [{run_id}] topic='{topic}' url={upload_res['url']} privacy={upload_res['privacy_status']}",
+                    )
+                except Exception as exc:
+                    upload_errors.append(f"YouTube upload failed: {exc}")
+                    logger.error("YouTube upload failed: %s", exc)
+
+            if upload_instagram:
+                try:
+                    share_to_feed = bool(cfg.get("instagram", {}).get("share_to_feed", True))
+                    ig_res = _retry_transient(
+                        lambda: upload_reel(
+                            video_path=video_path,
+                            meta_data=meta_data,
+                            cfg=cfg,
+                            out_result_path=out_dir / "instagram_result.json",
+                            script_data=script_data,
+                            share_to_feed=share_to_feed,
+                            logger=logger,
+                        ),
+                        "instagram_upload",
+                        logger,
+                    )
+                    did_upload = True
+                    send_notification(
+                        cfg,
+                        f"INSTAGRAM SUCCESS [{run_id}] topic='{topic}' url={ig_res['url'] or ig_res['media_id']}",
+                    )
+                except Exception as exc:
+                    upload_errors.append(f"Instagram upload failed: {exc}")
+                    logger.error("Instagram upload failed: %s", exc)
+
+            if dry_run and not upload_instagram:
                 send_notification(
                     cfg,
                     f"DRY-RUN SUCCESS [{run_id}] topic='{topic}' video={video_path}",
                 )
                 if daily_once:
                     _mark_ran_today(daily_state_file, run_id)
-            else:
-                upload_res = _retry_transient(
-                    lambda: upload_short(
-                        video_path=video_path,
-                        meta_data=meta_data,
-                        cfg=cfg,
-                        out_result_path=out_dir / "upload_result.json",
-                        privacy_override=privacy_override,
-                        logger=logger,
-                    ),
-                    "upload",
-                    logger,
-                )
-                send_notification(
-                    cfg,
-                    f"UPLOAD SUCCESS [{run_id}] topic='{topic}' url={upload_res['url']} privacy={upload_res['privacy_status']}",
-                )
+            elif did_upload and not upload_errors:
                 _mark_ran_today(daily_state_file, run_id)
+            elif upload_errors:
+                raise RuntimeError(" | ".join(upload_errors))
 
             logger.info("Quota status at end: %s", quota.status())
             logger.info("=== Pipeline run completed successfully: %s ===", run_id)
@@ -313,6 +355,7 @@ def run_auto_loop(
     copy_to: str | None = None,
     cooldown_sec: int = 30,
     privacy_override: str | None = None,
+    upload_instagram: bool = False,
 ) -> int:
     """Continuously run Wildcard pipeline; pause and auto-resume when LLM or YouTube quota resets."""
     stop_flag = False
@@ -347,6 +390,7 @@ def run_auto_loop(
             daily_once=False,
             copy_to=copy_to,
             privacy_override=privacy_override,
+            upload_instagram=upload_instagram,
         )
         if stop_flag:
             break
@@ -376,12 +420,29 @@ def main() -> None:
     parser.add_argument("--auto-loop", action="store_true", help="Continuously run Wildcard pipeline; pause on quota limit and resume automatically")
     parser.add_argument("--copy-to", type=str, default=None, help="Optional directory to copy the final MP4 into (e.g. ~/Desktop)")
     parser.add_argument("--privacy", choices=["public", "private", "unlisted"], default=None, help="Override configured YouTube publish privacy")
+    parser.add_argument("--instagram", action="store_true", help="Also upload rendered MP4 as an Instagram Reel")
     args = parser.parse_args()
 
     if args.auto_loop:
-        sys.exit(run_auto_loop(dry_run=args.dry_run, copy_to=args.copy_to, privacy_override=args.privacy))
+        sys.exit(
+            run_auto_loop(
+                dry_run=args.dry_run,
+                copy_to=args.copy_to,
+                privacy_override=args.privacy,
+                upload_instagram=args.instagram,
+            )
+        )
 
-    sys.exit(run_pipeline(dry_run=args.dry_run, override_topic=args.topic, daily_once=args.daily_once, copy_to=args.copy_to, privacy_override=args.privacy))
+    sys.exit(
+        run_pipeline(
+            dry_run=args.dry_run,
+            override_topic=args.topic,
+            daily_once=args.daily_once,
+            copy_to=args.copy_to,
+            privacy_override=args.privacy,
+            upload_instagram=args.instagram,
+        )
+    )
 
 
 if __name__ == "__main__":

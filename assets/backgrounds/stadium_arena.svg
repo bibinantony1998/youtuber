@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="65%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#bgGrad)"/>
+  
+        <path d="M40,940 Q540,420 1040,940 L1040,1240 L40,1240 Z" fill="#1E293B" stroke="#1E293B" stroke-width="8"/>
+        <rect x="160" y="280" width="80" height="220" fill="#475569"/>
+        <rect x="840" y="280" width="80" height="220" fill="#475569"/>
+        <circle cx="200" cy="280" r="54" fill="#FEF08A" opacity="0.85"/>
+        <circle cx="880" cy="280" r="54" fill="#FEF08A" opacity="0.85"/>
+        <ellipse cx="540" cy="1180" rx="500" ry="120" fill="#22C55E" opacity="0.45"/>
+        
+  <!-- Ground / Floor Band -->
+  <rect x="0" y="1240" width="1080" height="680" fill="#15803D"/>
+  <line x1="0" y1="1240" x2="1080" y2="1240" stroke="#1E293B" stroke-width="8" opacity="0.25"/>
+</svg>

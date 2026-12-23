@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  
+  <!-- Ears -->
+  <circle cx="80" cy="218" r="22" fill="#BA7C52" stroke="#1E293B" stroke-width="8"/>
+  <circle cx="320" cy="218" r="22" fill="#BA7C52" stroke="#1E293B" stroke-width="8"/>
+  <!-- Round Head -->
+  <circle cx="200" cy="212" r="118" fill="#D4956A" stroke="#1E293B" stroke-width="8"/>
+  <!-- Soft Cheek Blush -->
+  <ellipse cx="132" cy="246" rx="18" ry="10" fill="#FB7185" opacity="0.28"/>
+  <ellipse cx="268" cy="246" rx="18" ry="10" fill="#FB7185" opacity="0.28"/>
+  <path d="M84,186 Q96,86 200,82 Q304,86 316,186 Q278,118 200,124 Q122,118 84,186 Z" fill="#271A12" stroke="#1E293B" stroke-width="8"/>
+  <path d="M168,262 Q184,248 200,258 Q216,248 232,262 Q215,274 200,266 Q185,274 168,262 Z" fill="#271A12" stroke="#1E293B" stroke-width="4"/>
+</svg>

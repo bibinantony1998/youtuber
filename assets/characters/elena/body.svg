@@ -17,7 +17,7 @@
         <circle cx="250" cy="245" r="7" fill="#1E293B"/>
         <circle cx="250" cy="295" r="7" fill="#1E293B"/>
         
-  <!-- Waist Base -->
+  <!-- Waist Base / Legs -->
   <rect x="172" y="395" width="66" height="92" rx="22" fill="#1E293B" stroke="#1E293B" stroke-width="8"/>
   <rect x="262" y="395" width="66" height="92" rx="22" fill="#1E293B" stroke="#1E293B" stroke-width="8"/>
 </svg>

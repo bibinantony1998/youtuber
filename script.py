@@ -6,7 +6,14 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from core.assets import BACKGROUNDS, CHARACTERS, EXPRESSIONS, PROPS, ensure_asset_kit
+from core.assets import (
+    BACKGROUNDS,
+    CHARACTER_ACTIONS,
+    CHARACTERS,
+    EXPRESSIONS,
+    PROPS,
+    ensure_asset_kit,
+)
 from core.config import load_config, read_json, resolve_path, write_json
 from core.llm import LLMClient
 from core.logging_utils import setup_logger
@@ -16,6 +23,7 @@ VALID_BGS = [b["id"] for b in BACKGROUNDS]
 VALID_CHARS = [c.id for c in CHARACTERS]
 VALID_EXPRS = list(EXPRESSIONS)
 VALID_PROPS = list(PROPS)
+VALID_ACTIONS = list(CHARACTER_ACTIONS)
 
 
 def _sanitize_two_lines(text: str, max_chars: int = 26) -> str:
@@ -84,6 +92,7 @@ AVAILABLE ASSETS (use ONLY these exact IDs):
 - background_id: {VALID_BGS}
 - character id: {VALID_CHARS}
 - expression: {VALID_EXPRS}
+- action (character movement animation): {VALID_ACTIONS}
 - prop: {VALID_PROPS} (or null)
 
 STRUCTURE RULES:
@@ -91,7 +100,8 @@ STRUCTURE RULES:
 - Scene 1 MUST be an ultra-short hook playable in under 2 seconds: STRICTLY 5 to 8 words MAX (example length: "One diner meeting sparked a five-trillion-dollar giant.").
 - Scenes 2 through end: STRICTLY 10 to 14 words per scene.
 - Total narration across all scenes: STRICTLY 105 to 122 words total (so speech finishes in 45-54 seconds, well under 60s).
-- Keep Scene 1-N visually varied: switch characters, expressions, props, and backgrounds naturally across scenes.
+- Keep Scene 1-N visually varied: switch characters (1, 2, or up to 3 characters for lively scenes), expressions, movement actions, props, and backgrounds naturally across scenes.
+- Vary `action` across scenes (walk_in_left, walk_in_right, bounce, jump_celebrate, talk_nod, pace, lean_in, shake_head, slide_swap, wave_sway, entrance_pop, float_bob) so characters move dynamically!
 - Each scene's on_screen_text: <= 2 short lines, <= 26 characters per line.
 - Each scene must include `claims` listing every factual claim/number/date in that scene and its exact `source_ids` from the facts above. Drop any claim that lacks a source_id.
 - Output STRICT, VALID JSON with double-quoted keys and NO trailing commas.
@@ -106,7 +116,7 @@ Return ONLY valid JSON:
       "date_label": "<short upper label or year, max 20 chars>",
       "background_id": "<valid background_id>",
       "characters": [
-        {{"id": "<valid char id>", "expression": "<valid expression>", "position": "center"}}
+        {{"id": "<valid char id>", "expression": "<valid expression>", "action": "<valid action>", "position": "center"}}
       ],
       "prop": "<valid prop or null>",
       "on_screen_text": "<max 2 lines, <=26 chars each>",
@@ -153,11 +163,12 @@ Return ONLY valid JSON with the exact same schema."""
             bg = "abstract_timeline"
 
         chars_out = []
-        for ch in (sc.get("characters") or [{"id": "maya", "expression": "neutral", "position": "center"}])[:2]:
+        for ch in (sc.get("characters") or [{"id": "maya", "expression": "neutral", "position": "center"}])[:3]:
             cid = ch.get("id") if ch.get("id") in VALID_CHARS else "maya"
             expr = ch.get("expression") if ch.get("expression") in VALID_EXPRS else "neutral"
             pos = ch.get("position") if ch.get("position") in ("left", "center", "right") else "center"
-            chars_out.append({"id": cid, "expression": expr, "position": pos})
+            action = ch.get("action") if ch.get("action") in VALID_ACTIONS else "float_bob"
+            chars_out.append({"id": cid, "expression": expr, "action": action, "position": pos})
 
         prop = sc.get("prop")
         if prop not in VALID_PROPS:

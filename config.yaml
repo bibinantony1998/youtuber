@@ -116,7 +116,13 @@ video:
 quota:
   daily_youtube_units_limit: 9000
   daily_llm_requests_limit: 120
+  daily_instagram_uploads_limit: 25
   state_file: "data/quota_state.json"
+
+instagram:
+  graph_host: "graph.facebook.com" # graph.facebook.com | graph.instagram.com
+  api_version: "v21.0"
+  share_to_feed: true
 
 paths:
   assets_dir: "assets"

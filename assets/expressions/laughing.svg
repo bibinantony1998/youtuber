@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  
+        <path d="M128,176 Q155,162 178,176" fill="none" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <path d="M222,176 Q245,162 272,176" fill="none" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        
+  
+        <polyline points="138,206 162,216 138,226" fill="none" stroke="#1E293B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="262,206 238,216 262,226" fill="none" stroke="#1E293B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        
+  <path d="M158,260 Q200,322 242,260 Z" fill="#DC2626" stroke="#1E293B" stroke-width="7" stroke-linejoin="round"/><path d="M166,260 Q200,278 234,260 Z" fill="#FFFFFF"/>
+  <ellipse cx="116" cy="226" rx="10" ry="6" transform="rotate(-25 116 226)" fill="#38BDF8"/><ellipse cx="284" cy="226" rx="10" ry="6" transform="rotate(25 284 226)" fill="#38BDF8"/>
+</svg>

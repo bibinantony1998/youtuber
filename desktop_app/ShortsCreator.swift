@@ -6,6 +6,13 @@ struct AppStatus: Codable {
     var youtube_api_set: Bool
     var client_secret_exists: Bool
     var token_exists: Bool
+    var instagram_token_set: Bool
+    var instagram_user_id_set: Bool
+    var instagram_connected: Bool
+    var instagram_username: String
+    var instagram_graph_host: String
+    var instagram_uploads_today: Int
+    var instagram_daily_limit: Int
     var publish_mode: String
     var force_private_until_run: Int
     var completed_uploads: Int
@@ -23,7 +30,8 @@ enum PipelineStage: Int, CaseIterable {
     case voiceCaptions = 4
     case render = 5
     case upload = 6
-    case done = 7
+    case instagramUpload = 7
+    case done = 8
 
     var title: String {
         switch self {
@@ -34,6 +42,7 @@ enum PipelineStage: Int, CaseIterable {
         case .voiceCaptions: return "Voice & Captions"
         case .render: return "Render MP4"
         case .upload: return "YouTube Upload"
+        case .instagramUpload: return "Instagram Reel"
         case .done: return "Done"
         }
     }
@@ -53,6 +62,7 @@ final class StudioViewModel: ObservableObject {
     @Published var continuousAutoPilot: Bool = false
     @Published var saveToDesktop: Bool = true
     @Published var uploadToYouTube: Bool = false
+    @Published var uploadToInstagram: Bool = false
     @Published var selectedPrivacy: String = "public"
 
     @Published var isRunning: Bool = false
@@ -62,6 +72,7 @@ final class StudioViewModel: ObservableObject {
     @Published var logText: String = ""
     @Published var lastVideoPath: String? = nil
     @Published var lastYouTubeUrl: String? = nil
+    @Published var lastInstagramUrl: String? = nil
 
     // Queue
     @Published var queuedTopics: [String] = []
@@ -75,6 +86,16 @@ final class StudioViewModel: ObservableObject {
     @Published var youtubeApiSet: Bool = false
     @Published var clientSecretExists: Bool = false
     @Published var tokenExists: Bool = false
+    // Instagram Settings
+    @Published var instagramTokenInput: String = ""
+    @Published var instagramUserIdInput: String = ""
+    @Published var instagramHost: String = "graph.facebook.com"
+    @Published var instagramTokenSet: Bool = false
+    @Published var instagramUserIdSet: Bool = false
+    @Published var instagramConnected: Bool = false
+    @Published var instagramUsername: String = ""
+    @Published var instagramUploadsToday: Int = 0
+    @Published var instagramDailyLimit: Int = 25
     @Published var publishMode: String = "public"
     @Published var forcePrivateUntil: Int = 0
     @Published var enforcePrivateGuard: Bool = false
@@ -104,6 +125,7 @@ final class StudioViewModel: ObservableObject {
 
     let availableVoices = ["am_michael", "am_adam", "af_heart", "af_bella", "bm_george"]
     let publishModes = ["private", "unlisted", "public"]
+    let instagramHosts = ["graph.facebook.com", "graph.instagram.com"]
 
     init() {
         resolveProjectDir()
@@ -161,6 +183,15 @@ final class StudioViewModel: ObservableObject {
         youtubeApiSet = s.youtube_api_set
         clientSecretExists = s.client_secret_exists
         tokenExists = s.token_exists
+        instagramTokenSet = s.instagram_token_set
+        instagramUserIdSet = s.instagram_user_id_set
+        instagramConnected = s.instagram_connected
+        instagramUsername = s.instagram_username
+        if !s.instagram_graph_host.isEmpty {
+            instagramHost = s.instagram_graph_host
+        }
+        instagramUploadsToday = s.instagram_uploads_today
+        instagramDailyLimit = s.instagram_daily_limit
         publishMode = s.publish_mode
         if s.publish_mode == "public" || s.publish_mode == "private" {
             selectedPrivacy = s.publish_mode
@@ -222,6 +253,7 @@ final class StudioViewModel: ObservableObject {
 
         lastVideoPath = nil
         lastYouTubeUrl = nil
+        lastInstagramUrl = nil
         isPausedQuota = false
         logText = ""
         stage = .topic
@@ -232,6 +264,9 @@ final class StudioViewModel: ObservableObject {
             args.append("--dry-run")
         } else {
             args.append(contentsOf: ["--privacy", effectivePrivacyLabel])
+        }
+        if uploadToInstagram {
+            args.append("--instagram")
         }
         if saveToDesktop {
             let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop").path
@@ -283,8 +318,12 @@ final class StudioViewModel: ObservableObject {
                 self.isPausedQuota = false
                 if p.terminationStatus == 0 {
                     self.stage = .done
-                    if let yt = self.lastYouTubeUrl {
+                    if let yt = self.lastYouTubeUrl, let ig = self.lastInstagramUrl {
+                        self.statusMessage = "Uploaded to YouTube & Instagram! (\(yt) | \(ig))"
+                    } else if let yt = self.lastYouTubeUrl {
                         self.statusMessage = "Uploaded to YouTube (\(self.effectivePrivacyLabel)): \(yt)"
+                    } else if let ig = self.lastInstagramUrl {
+                        self.statusMessage = "Uploaded to Instagram Reels: \(ig)"
                     } else {
                         self.statusMessage = "Video ready!"
                     }
@@ -342,8 +381,21 @@ final class StudioViewModel: ObservableObject {
                 let rest = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
                 let urlPart = rest.components(separatedBy: " ").first ?? rest
                 lastYouTubeUrl = urlPart
+                if !uploadToInstagram {
+                    stage = .done
+                }
+                statusMessage = "YouTube uploaded (\(effectivePrivacyLabel)): \(urlPart)"
+            } else if line.contains("Uploading Reel to Instagram") {
+                stage = .instagramUpload
+                statusMessage = "Uploading Reel to Instagram..."
+            } else if let range = line.range(of: "Instagram upload complete: ") {
+                let rest = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let urlPart = rest.components(separatedBy: " ").first ?? rest
+                if urlPart.hasPrefix("http") {
+                    lastInstagramUrl = urlPart
+                }
                 stage = .done
-                statusMessage = "Uploaded (\(effectivePrivacyLabel)): \(urlPart)"
+                statusMessage = "Instagram Reel uploaded: \(urlPart)"
             } else if let range = line.range(of: "Copied rendered Short to ") {
                 lastVideoPath = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
             } else if let range = line.range(of: "Output ready at ") {
@@ -365,6 +417,11 @@ final class StudioViewModel: ObservableObject {
 
     func openLastYouTube() {
         guard let u = lastYouTubeUrl, let url = URL(string: u) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func openLastInstagram() {
+        guard let u = lastInstagramUrl, let url = URL(string: u) else { return }
         NSWorkspace.shared.open(url)
     }
 
@@ -454,6 +511,56 @@ final class StudioViewModel: ObservableObject {
                     self.refreshStatus()
                 } else {
                     self.settingsNotice = "OAuth failed: \(res.output)"
+                }
+            }
+        }
+    }
+
+    func saveAndConnectInstagram() {
+        settingsNotice = "Saving & verifying Instagram connection..."
+        let tok = instagramTokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let uid = instagramUserIdInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let host = instagramHost
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            var saveArgs = ["-m", "core.settings_helper", "save-creds", "--instagram-host", host]
+            if !tok.isEmpty { saveArgs.append(contentsOf: ["--instagram-token", tok]) }
+            if !uid.isEmpty { saveArgs.append(contentsOf: ["--instagram-user-id", uid]) }
+            let saveRes = self.runHelper(args: saveArgs)
+            if saveRes.exitCode != 0 {
+                DispatchQueue.main.async {
+                    self.settingsNotice = "Error saving Instagram credentials: \(saveRes.output)"
+                }
+                return
+            }
+
+            let verifyRes = self.runHelper(args: ["\(self.projectDir)/upload_instagram.py", "--auth-only"])
+            DispatchQueue.main.async {
+                if verifyRes.exitCode == 0 {
+                    self.instagramTokenInput = ""
+                    self.instagramUserIdInput = ""
+                    self.settingsNotice = verifyRes.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.refreshStatus()
+                } else {
+                    self.settingsNotice = "Instagram verification failed: \(verifyRes.output)"
+                    self.refreshStatus()
+                }
+            }
+        }
+    }
+
+    func disconnectInstagram() {
+        settingsNotice = "Disconnecting Instagram..."
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = self.runHelper(args: ["-m", "core.settings_helper", "disconnect-instagram"])
+            DispatchQueue.main.async {
+                if res.exitCode == 0, let data = res.output.data(using: .utf8),
+                   let parsed = try? JSONDecoder().decode(AppStatus.self, from: data) {
+                    self.applyStatus(parsed)
+                    self.uploadToInstagram = false
+                    self.settingsNotice = "Instagram account disconnected."
+                } else {
+                    self.settingsNotice = "Error disconnecting Instagram: \(res.output)"
                 }
             }
         }
@@ -605,6 +712,9 @@ struct ContentView: View {
         if vm.uploadToYouTube {
             list.append(.upload)
         }
+        if vm.uploadToInstagram {
+            list.append(.instagramUpload)
+        }
         return list
     }
 
@@ -681,6 +791,11 @@ struct ContentView: View {
                         title: vm.tokenExists ? "YouTube Connected" : (vm.clientSecretExists ? "YouTube Needs Sign-In" : "Desktop Only"),
                         ok: vm.tokenExists,
                         accent: vm.clientSecretExists ? .yellow : .gray
+                    )
+                    StatusPill(
+                        title: vm.instagramConnected ? (vm.instagramUsername.isEmpty ? "Instagram Connected" : "IG @\(vm.instagramUsername)") : "IG Not Connected",
+                        ok: vm.instagramConnected,
+                        accent: vm.instagramTokenSet ? .yellow : .gray
                     )
                 }
             }
@@ -828,39 +943,49 @@ struct ContentView: View {
                 }
 
                 // Single clean CTA + Destination Toggles
-                HStack(spacing: 12) {
-                    Toggle("Save MP4 to Desktop", isOn: $vm.saveToDesktop)
-                        .disabled(vm.isRunning)
-                    Toggle("Upload to YouTube", isOn: $vm.uploadToYouTube)
-                        .disabled(!vm.tokenExists || vm.isRunning)
-                    if vm.uploadToYouTube {
-                        Picker("", selection: $vm.selectedPrivacy) {
-                            Text("Public").tag("public")
-                            Text("Private").tag("private")
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .frame(width: 140)
-                        .disabled(vm.isRunning || (vm.enforcePrivateGuard && (vm.completedUploads + 1) <= max(vm.forcePrivateUntil, 20)))
-                    }
-                    Spacer()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 14) {
+                        Toggle("Save MP4 to Desktop", isOn: $vm.saveToDesktop)
+                            .disabled(vm.isRunning)
+                        Toggle("Upload to YouTube", isOn: $vm.uploadToYouTube)
+                            .disabled(!vm.tokenExists || vm.isRunning)
+                        Toggle("Upload to Instagram Reels", isOn: $vm.uploadToInstagram)
+                            .disabled(!vm.instagramConnected || vm.isRunning)
+                        Spacer()
 
-                    if vm.isRunning {
-                        Button(action: { vm.stopRun() }) {
-                            Label("Stop", systemImage: "stop.fill")
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
+                        if vm.isRunning {
+                            Button(action: { vm.stopRun() }) {
+                                Label("Stop", systemImage: "stop.fill")
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                            }
+                            .tint(.red)
+                            .buttonStyle(.borderedProminent)
+                        } else {
+                            Button(action: { vm.startCreate() }) {
+                                Label(primaryActionTitle, systemImage: primaryActionIcon)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 7)
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
-                        .tint(.red)
-                        .buttonStyle(.borderedProminent)
-                    } else {
-                        Button(action: { vm.startCreate() }) {
-                            Label(primaryActionTitle, systemImage: primaryActionIcon)
-                                .font(.system(size: 13, weight: .bold))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 7)
+                    }
+
+                    if vm.uploadToYouTube {
+                        HStack(spacing: 10) {
+                            Text("YouTube visibility:")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.secondary)
+                            Picker("", selection: $vm.selectedPrivacy) {
+                                Text("Public").tag("public")
+                                Text("Private").tag("private")
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 140)
+                            .disabled(vm.isRunning || (vm.enforcePrivateGuard && (vm.completedUploads + 1) <= max(vm.forcePrivateUntil, 20)))
                         }
-                        .buttonStyle(.borderedProminent)
                     }
                 }
 
@@ -886,6 +1011,11 @@ struct ContentView: View {
                         if vm.lastYouTubeUrl != nil {
                             Button("Open on YouTube") { vm.openLastYouTube() }
                                 .buttonStyle(.borderedProminent)
+                        }
+                        if vm.lastInstagramUrl != nil {
+                            Button("Open on Instagram") { vm.openLastInstagram() }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.pink)
                         }
                     }
 
@@ -1083,6 +1213,68 @@ struct ContentView: View {
                         Text(vm.tokenExists ? "OAuth token.json active" : "OAuth not signed in")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(vm.tokenExists ? .green : .secondary)
+                    }
+                }
+                .padding(14)
+                .background(Color(NSColor.controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                // Instagram Reels Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Instagram Reels Connection (Meta Graph API)", systemImage: "camera.circle.fill")
+                        .font(.system(size: 15, weight: .bold))
+
+                    Text("Paste a Meta Graph API Access Token with instagram_basic & instagram_content_publish permissions for a Business or Creator account. User ID is auto-detected when blank.")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.secondary)
+
+                    HStack {
+                        Text("Instagram Access Token:")
+                            .frame(width: 170, alignment: .leading)
+                        SecureField(vm.instagramTokenSet ? "Saved in .env (enter new token to replace)" : "Paste INSTAGRAM_ACCESS_TOKEN", text: $vm.instagramTokenInput)
+                            .textFieldStyle(.roundedBorder)
+                        Image(systemName: vm.instagramConnected ? "checkmark.circle.fill" : "circle")
+                            .foregroundColor(vm.instagramConnected ? .green : .secondary)
+                    }
+
+                    HStack {
+                        Text("IG User ID (optional):")
+                            .frame(width: 170, alignment: .leading)
+                        TextField(vm.instagramUserIdSet ? "Saved in .env (leave blank to keep)" : "Auto-detected if blank", text: $vm.instagramUserIdInput)
+                            .textFieldStyle(.roundedBorder)
+                    }
+
+                    HStack {
+                        Text("Graph API Host:")
+                            .frame(width: 170, alignment: .leading)
+                        Picker("", selection: $vm.instagramHost) {
+                            ForEach(vm.instagramHosts, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 220)
+                        Spacer()
+                        Text("Today: \(vm.instagramUploadsToday)/\(vm.instagramDailyLimit) Reels")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(.secondary)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button(vm.instagramConnected ? "Re-verify & Update Instagram" : "Save & Connect Instagram") {
+                            vm.saveAndConnectInstagram()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.pink)
+
+                        if vm.instagramConnected || vm.instagramTokenSet {
+                            Button("Disconnect Instagram") {
+                                vm.disconnectInstagram()
+                            }
+                        }
+
+                        Spacer()
+                        Text(vm.instagramConnected ? (vm.instagramUsername.isEmpty ? "Instagram connected" : "Connected as @\(vm.instagramUsername)") : "Not connected")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(vm.instagramConnected ? .green : .secondary)
                     }
                 }
                 .padding(14)

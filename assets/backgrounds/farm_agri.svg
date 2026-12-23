@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="65%" stop-color="#D9F99D"/>
+      <stop offset="100%" stop-color="#ECFCCB"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#bgGrad)"/>
+  
+        <circle cx="840" cy="290" r="82" fill="#FDE047" stroke="#1E293B" stroke-width="7"/>
+        <path d="M0,980 Q320,820 640,980 T1080,920 L1080,1260 L0,1260 Z" fill="#84CC16" stroke="#1E293B" stroke-width="6"/>
+        <polygon points="180,720 340,560 500,720 500,980 180,980" fill="#DC2626" stroke="#1E293B" stroke-width="8"/>
+        <rect x="285" y="810" width="110" height="170" fill="#FEF3C7" stroke="#1E293B" stroke-width="6"/>
+        <rect x="520" y="540" width="110" height="440" rx="48" fill="#CBD5E1" stroke="#1E293B" stroke-width="8"/>
+        
+  <!-- Ground / Floor Band -->
+  <rect x="0" y="1240" width="1080" height="680" fill="#4D7C0F"/>
+  <line x1="0" y1="1240" x2="1080" y2="1240" stroke="#1E293B" stroke-width="8" opacity="0.25"/>
+</svg>
