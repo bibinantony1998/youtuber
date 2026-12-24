@@ -55,6 +55,16 @@ def _extract_error(resp: requests.Response) -> str:
     return (resp.text or f"HTTP {resp.status_code}")[:300]
 
 
+def _detect_graph_host(access_token: str, configured_host: str | None = None) -> str:
+    """Auto-select Meta Graph API host from token prefix (EAA -> graph.facebook.com, IGAA -> graph.instagram.com)."""
+    tok = (access_token or "").strip()
+    if tok.startswith("IGAA"):
+        return "graph.instagram.com"
+    if tok.startswith("EAA"):
+        return "graph.facebook.com"
+    return (configured_host or get_secret("INSTAGRAM_GRAPH_HOST") or DEFAULT_GRAPH_HOST).strip()
+
+
 def get_instagram_credentials(cfg: dict[str, Any] | None = None) -> dict[str, str]:
     """Read Instagram API credentials from environment (.env)."""
     ig_cfg = (cfg or {}).get("instagram", {}) if cfg else {}
@@ -62,7 +72,8 @@ def get_instagram_credentials(cfg: dict[str, Any] | None = None) -> dict[str, st
     user_id = get_secret("INSTAGRAM_USER_ID")
     host_default = str(ig_cfg.get("graph_host") or DEFAULT_GRAPH_HOST)
     ver_default = str(ig_cfg.get("api_version") or DEFAULT_API_VERSION)
-    host = get_secret("INSTAGRAM_GRAPH_HOST") or host_default
+    raw_host = get_secret("INSTAGRAM_GRAPH_HOST") or host_default
+    host = _detect_graph_host(token, raw_host)
     version = get_secret("INSTAGRAM_GRAPH_API_VERSION") or ver_default
     base_url, clean_host, clean_ver = _graph_base(host, version)
     return {
@@ -87,14 +98,17 @@ def resolve_instagram_account(
             "Missing INSTAGRAM_ACCESS_TOKEN. Add your Meta Graph API token in Settings or .env."
         )
 
-    base_url, host, version = _graph_base(graph_host, api_version)
+    detected_host = _detect_graph_host(access_token, graph_host)
+    base_url, host, version = _graph_base(detected_host, api_version)
 
     # 1. Explicit User ID provided -> verify directly
     if user_id and user_id.strip():
         uid = user_id.strip()
+        # Note: graph.facebook.com IGUser node does not expose `account_type`
+        fields = "id,username,account_type,media_count" if host == "graph.instagram.com" else "id,username,media_count"
         resp = requests.get(
             f"{base_url}/{uid}",
-            params={"fields": "id,username,account_type,media_count", "access_token": access_token},
+            params={"fields": fields, "access_token": access_token},
             timeout=timeout,
         )
         if resp.status_code != 200:
@@ -103,7 +117,7 @@ def resolve_instagram_account(
         return {
             "user_id": str(data.get("id", uid)),
             "username": str(data.get("username", "")),
-            "account_type": str(data.get("account_type", "BUSINESS")),
+            "account_type": str(data.get("account_type", "PROFESSIONAL")),
             "graph_host": host,
             "api_version": version,
         }

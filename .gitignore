@@ -23,6 +23,7 @@ data/quota_state.json
 data/history.json
 data/run_counter.json
 data/daily_schedule_state.json
+data/instagram_account.json
 tmp/
 dist/
 *.dmg
