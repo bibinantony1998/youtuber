@@ -24,6 +24,17 @@ STOPWORDS = {
     "the", "and", "for", "with", "from", "that", "this", "how", "why", "what", "who",
     "into", "about", "after", "before", "over", "under", "history", "story", "rise",
     "fall", "india", "world", "modern", "new", "top", "best", "explained",
+    # Generic LLM framing words that cause false-positive repeat collisions across unrelated topics
+    "journey", "career", "cultural", "impact", "legacy", "evolution", "development",
+    "production", "purpose", "technical", "digital", "infrastructure", "architecture",
+    "global", "musical", "film", "filmography", "cinematic", "action", "franchise",
+    "adaptation", "traditions", "tradition", "astronomical", "astronomy", "significance",
+    "structure", "notable", "memorable", "athletic", "achievements", "achievement",
+    "industrial", "innovation", "operations", "media", "professional", "competitive",
+    "origin", "meaning", "term", "entertainment", "discovery", "applications", "level",
+    "domain", "system", "science", "technology", "business", "economics", "company",
+    "behind", "secret", "untold", "complete", "brief", "true", "inside", "fact", "facts",
+    "built", "changed", "shaped", "transformed", "reshaped", "created", "became", "made",
 }
 
 

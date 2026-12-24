@@ -184,6 +184,21 @@ def test_wildcard_duplicate_detection_and_history(tmp_path: Path) -> None:
     assert _is_too_similar("Nancy Grace Roman Space Telescope mission", hist)
     assert not _is_too_similar("How container shipping changed global trade", hist)
 
+    # Generic LLM framing words ("cultural impact", "career journey", "digital infrastructure") must NOT falsely block unrelated topics
+    record_topic_history(
+        cfg,
+        {"topic": "The Child Star Journey and Cultural Impact of Macaulay Culkin", "source_trend": "Macaulay Culkin", "source": "wikipedia_top"},
+    )
+    record_topic_history(
+        cfg,
+        {"topic": "The Evolution and Digital Infrastructure History of YouTube", "source_trend": "YouTube", "source": "wikipedia_top"},
+    )
+    hist = read_json(cfg["topic"]["history_file"])
+    assert not _is_too_similar("The History, Cultural Impact, and Development of The Legend of Zelda Franchise", hist)
+    assert not _is_too_similar("The Career Journey and Notable Filmography of Sam Neill", hist)
+    assert not _is_too_similar("The History, Purpose, and Technical Evolution of the .xyz Top-Level Domain", hist)
+    assert _is_too_similar("The Legacy and Career Journey of Macaulay Culkin", hist)
+
 
 def test_auto_loop_quota_pause_classification() -> None:
     is_q, wait_s, _ = _classify_quota_pause("Daily LLM request limit reached (120/120). Stopping for today.")
