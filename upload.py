@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -43,20 +44,27 @@ def _increment_upload_counter(cfg: dict[str, Any], new_count: int) -> None:
     write_json(counter_file, {"completed_uploads": new_count})
 
 
-def get_authenticated_youtube_service(cfg: dict[str, Any], logger=None):
+def get_authenticated_youtube_service(cfg: dict[str, Any], logger=None, force_reauth: bool = False):
     """Authenticate via OAuth 2.0 Desktop flow and cache refreshable token locally."""
     log = logger or setup_logger("upload")
     client_secrets = resolve_path(get_secret("YOUTUBE_CLIENT_SECRETS_FILE") or "client_secret.json")
     token_path = resolve_path(get_secret("YOUTUBE_TOKEN_FILE") or "token.json")
 
     creds: Credentials | None = None
-    if token_path.exists():
+    if not force_reauth and token_path.exists():
         creds = Credentials.from_authorized_user_file(str(token_path), YOUTUBE_UPLOAD_SCOPES)
 
     if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
+        if not force_reauth and creds and creds.expired and creds.refresh_token:
             log.info("Refreshing YouTube OAuth token...")
-            creds.refresh(Request())
+            try:
+                creds.refresh(Request())
+            except RefreshError as exc:
+                raise RefreshError(
+                    "YouTube OAuth token expired or was revoked (Google Testing-mode tokens expire every 7 days). "
+                    "Click 'Reconnect YouTube OAuth' in Settings (or run `python upload.py --auth-only`). "
+                    f"Details: {exc}"
+                ) from exc
         else:
             if not client_secrets.exists():
                 raise FileNotFoundError(
@@ -165,7 +173,7 @@ def main() -> None:
 
     cfg = load_config()
     if args.auth_only:
-        get_authenticated_youtube_service(cfg)
+        get_authenticated_youtube_service(cfg, force_reauth=True)
         print("YouTube OAuth connected and token.json saved.")
         return
 

@@ -16,6 +16,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from google.auth.exceptions import RefreshError
+
 from captions import generate_captions
 from core.config import generate_run_id, load_config, read_json, resolve_path, write_json
 from core.logging_utils import send_notification, setup_logger
@@ -58,7 +60,7 @@ def _retry_transient(fn: Callable[[], Any], label: str, logger, attempts: int = 
     for i in range(1, attempts + 1):
         try:
             return fn()
-        except (VerificationError, QuotaExceededError, ValueError, FileNotFoundError):
+        except (VerificationError, QuotaExceededError, RefreshError, ValueError, FileNotFoundError):
             raise
         except Exception as exc:
             last_exc = exc
