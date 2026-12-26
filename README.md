@@ -1,6 +1,6 @@
-# Shorts Studio — Automated 9:16 Cartoon YouTube Shorts Pipeline
+# Shorts Studio — Automated 9:16 Cartoon YouTube Shorts & Instagram Reels Pipeline
 
-An automated, local-first pipeline and native macOS desktop app (**Shorts Studio**) that turns any custom topic—or a trending wildcard topic—into a fact-checked, voiced, captioned, 1080×1920 flat 2D cartoon YouTube Short in ~90 seconds.
+An automated, local-first pipeline and native macOS desktop app (**Shorts Studio**) that turns any custom topic—or a trending wildcard topic—into a fact-checked, voiced, captioned, 1080×1920 flat 2D cartoon **YouTube Short & Instagram Reel** in ~90 seconds.
 
 - **Showcase & App View UI (GitHub Pages)**: [bibinantony1998.github.io/youtuber](https://bibinantony1998.github.io/youtuber/)
 - **Latest macOS Installer (`.dmg`)**: [Download `ShortsCreator.dmg`](https://github.com/bibinantony1998/youtuber/releases/latest/download/ShortsCreator.dmg)
@@ -12,9 +12,12 @@ An automated, local-first pipeline and native macOS desktop app (**Shorts Studio
 - **100% Free Local Media Stack**:
   - **Kokoro ONNX** (`voice.py`) for calm storytelling narration with automatic pace-fitting (`45–55s`).
   - **Local `faster-whisper`** (`captions.py`) for word-level highlighted phone captions.
-  - **Original SVG/PNG Asset Kit** (`core/assets.py`) with **8 layered characters** (independent body + bobbing head layers), **6 expressions**, **18 9:16 backgrounds**, and **12 props**.
+  - **Original SVG/PNG Asset Kit** (`core/assets.py`) with **24 layered characters** (up to 3 moving per scene with walk-ins, jumps, nods, blinking & speaking pulse), **18 emotions**, **36 9:16 backgrounds**, **24 props**, and **12 motion actions**.
   - **Self-Generated Royalty-Free Music** (`core/music.py`) synthesized with NumPy.
-  - **FFmpeg + Pillow Renderer** (`render.py`) producing `1080×1920` H.264/AAC MP4s under `60s`.
+  - **FFmpeg + Pillow Renderer** (`render.py`) producing Reels-compliant `1080×1920` H.264 Main + AAC `48kHz` stereo MP4s under `60s`.
+- **Dual Publishing (YouTube Shorts + Instagram Reels)**:
+  - **YouTube Shorts** (`upload.py`) via YouTube Data API v3 OAuth (independent from Instagram so one failure won't block the other).
+  - **Instagram Reels** (`upload_instagram.py`) via Meta Instagram Graph API Resumable Upload (direct local MP4 upload, auto-detects host & User ID, `25`/day quota guard).
 - **Fact-Checked Storytelling**:
   - Gathers `3+` reputable sources (`Wikipedia`, `Brave Search`, `Wikipedia references`, `OpenAlex`) into `research/<run_id>.json`.
   - Second-pass verification (`verify.py`) checks every number, date, quote, and claim against the cited sources (with 1 targeted revision pass, failing safely before rendering or uploading).
@@ -63,8 +66,14 @@ From the project root:
 # Run the next queued topic (or auto-pick a trending wildcard if queue is empty)
 ./short
 
-# Make & upload to YouTube (requires client_secret.json; first 20 uploads stay private)
+# Make & upload to YouTube (requires client_secret.json; first 20 uploads stay private if enabled)
 ./short upload "How container shipping reshaped global trade"
+
+# Make & upload to Instagram Reels only
+./short instagram "How quantum computers work"
+
+# Make & upload to BOTH YouTube Shorts and Instagram Reels
+./short both "How quantum computers work"
 
 # Continuous Auto-Pilot Wildcard loop (pauses automatically on quota limits & restarts on reset)
 ./short loop
