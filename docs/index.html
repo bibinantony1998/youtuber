@@ -167,15 +167,27 @@
     }
     .step-pill.active { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
     .step-pill.done { background: rgba(34, 197, 94, 0.20); color: #86efac; }
-    .step-pill.done.ig { background: rgba(236, 72, 153, 0.22); color: #f9a8d4; }
     .error-msg { color: #f87171; font-size: 11.5px; font-weight: 600; }
     .topic-input.invalid { border-color: #ef4444; }
+    .toggle-block { display: flex; flex-direction: column; gap: 10px; }
     .toggle-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
       font-size: 12.5px; color: #e2e8f0;
     }
     .toggle-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-    .ig-label { color: #f9a8d4; font-weight: 600; }
+    .visibility-row {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 11.5px; color: var(--muted);
+    }
+    .segmented {
+      display: inline-flex; padding: 2px; border-radius: 8px;
+      background: #090e1a; border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .seg-btn {
+      padding: 4px 14px; border-radius: 6px; border: none; cursor: pointer;
+      background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600;
+    }
+    .seg-btn.active { background: rgba(255, 255, 255, 0.16); color: #f8fafc; }
 
     .console-box {
       background: #060911; border: 1px solid var(--border); border-radius: 10px;
@@ -390,17 +402,22 @@
               <input type="checkbox" id="demo-autoloop" onchange="updatePrimaryLabel()" />
             </div>
 
-            <div class="toggle-row">
-              <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
-                <label><input type="checkbox" id="demo-desktop" checked /> Save MP4</label>
-                <label><input type="checkbox" id="demo-yt" checked onchange="toggleUploadSteps()" /> YouTube</label>
-                <label class="ig-label"><input type="checkbox" id="demo-ig" checked onchange="toggleUploadSteps()" /> Instagram Reels</label>
-                <select id="demo-privacy" style="background:#090e1a;color:#f8fafc;border:1px solid rgba(148,163,184,0.25);border-radius:6px;padding:3px 8px;font-size:12px;">
-                  <option value="public" selected>Public</option>
-                  <option value="private">Private</option>
-                </select>
+            <div class="toggle-block">
+              <div class="toggle-row">
+                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+                  <label><input type="checkbox" id="demo-desktop" checked /> Save MP4 to Desktop</label>
+                  <label><input type="checkbox" id="demo-yt" checked onchange="toggleUploadSteps()" /> Upload to YouTube</label>
+                  <label><input type="checkbox" id="demo-ig" checked onchange="toggleUploadSteps()" /> Upload to Instagram Reels</label>
+                </div>
+                <button class="btn btn-primary" id="demo-cta" onclick="runDemo()">Create Short</button>
               </div>
-              <button class="btn btn-primary" id="demo-cta" onclick="runDemo()">Create Short</button>
+              <div class="visibility-row" id="demo-visibility-row">
+                <span>YouTube visibility:</span>
+                <div class="segmented" role="group" aria-label="YouTube visibility">
+                  <button type="button" class="seg-btn active" id="vis-public" onclick="setPrivacy('public')">Public</button>
+                  <button type="button" class="seg-btn" id="vis-private" onclick="setPrivacy('private')">Private</button>
+                </div>
+              </div>
             </div>
 
             <div class="stepper" id="demo-stepper">
@@ -410,7 +427,7 @@
               <div class="step-pill done">Voice &amp; Captions</div>
               <div class="step-pill done">Render MP4</div>
               <div class="step-pill done" id="step-yt">YouTube Upload</div>
-              <div class="step-pill done ig" id="step-ig">Instagram Reel</div>
+              <div class="step-pill done" id="step-ig">Instagram Reel</div>
             </div>
 
             <div class="console-box" id="demo-console">[INFO] Selected topic: How quantum computers work
@@ -596,6 +613,13 @@
 
   <script>
     let currentMode = 'custom';
+    let selectedPrivacy = 'public';
+
+    function setPrivacy(p) {
+      selectedPrivacy = p;
+      document.getElementById('vis-public').classList.toggle('active', p === 'public');
+      document.getElementById('vis-private').classList.toggle('active', p === 'private');
+    }
 
     function switchTab(id, btn) {
       document.querySelectorAll('.app-tab').forEach(b => b.classList.remove('active'));
@@ -626,7 +650,7 @@
       const igOn = document.getElementById('demo-ig').checked;
       document.getElementById('step-yt').classList.toggle('hidden', !ytOn);
       document.getElementById('step-ig').classList.toggle('hidden', !igOn);
-      document.getElementById('demo-privacy').classList.toggle('hidden', !ytOn);
+      document.getElementById('demo-visibility-row').classList.toggle('hidden', !ytOn);
       const cols = 5 + (ytOn ? 1 : 0) + (igOn ? 1 : 0);
       document.getElementById('demo-stepper').style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     }
@@ -649,7 +673,7 @@
       }
       const ytOn = document.getElementById('demo-yt').checked;
       const igOn = document.getElementById('demo-ig').checked;
-      const priv = document.getElementById('demo-privacy').value;
+      const priv = selectedPrivacy;
       const autoLoop = currentMode === 'wildcard' && document.getElementById('demo-autoloop').checked;
       const pills = Array.from(document.querySelectorAll('#demo-stepper .step-pill')).filter(p => !p.classList.contains('hidden'));
       const box = document.getElementById('demo-console');
